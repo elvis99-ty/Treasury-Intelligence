@@ -5,6 +5,8 @@ import {
   Bell, Search, ChevronRight, ChevronDown, Sun, Moon 
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
+import ProfitLossReport from '../components/ProfitLossReport';
+import TrialBalance from '../components/TrialBalance';
 
 const Dashboard = () => {
   const [user, setUser] = useState(null);
@@ -147,7 +149,7 @@ const Dashboard = () => {
             )}
           </div>
 
-          <NavItem isDarkMode={isDarkMode} icon={<BarChart3 size={18} />} label="Analytics" />
+          <NavItem isDarkMode={isDarkMode} icon={<BarChart3 size={18} />} label="P&L Analytics" active={activeTab === 'Analytics'} onClick={() => setActiveTab('Analytics')} />
           <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="Node Settings" />
         </nav>
 
@@ -227,8 +229,10 @@ const Dashboard = () => {
           {activeTab === 'Journal' && <GeneralJournal user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />}
           
           {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
+          {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
+          {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} />}
 
-          {!['Overview', 'Journal', 'Fiscal'].includes(activeTab) && (
+          {!['Overview', 'Journal', 'Fiscal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>

@@ -5,6 +5,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import journalRoutes from './routes/journalRoutes.js';
+import reportRoutes from './routes/reportRoutes.js';
 import pool from './db.js'; 
 import { globalLimiter } from './middleware/securityMiddleware.js';
 
@@ -42,6 +44,8 @@ app.use('/api', globalLimiter);
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/user', userRoutes);
+app.use('/api/journal', journalRoutes);
+app.use('/api/reports', reportRoutes);
 
 // Connect to MongoDB
 if (process.env.MONGO_URI) {

@@ -1,0 +1,277 @@
+import JournalEntry from '../models/JournalEntry.js';
+import Account from '../models/Account.js';
+
+// 1. MONTHLY PROFIT & LOSS (INCOME STATEMENT)
+export const getProfitAndLoss = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const now = new Date();
+
+    const selectedYear = parseInt(req.query.year, 10) || now.getFullYear();
+    const selectedMonth = parseInt(req.query.month, 10) || (now.getMonth() + 1); // 1-12
+
+    // Date boundary for selected month
+    const startOfMonth = new Date(Date.UTC(selectedYear, selectedMonth - 1, 1, 0, 0, 0));
+    const endOfMonth = new Date(Date.UTC(selectedYear, selectedMonth, 0, 23, 59, 59, 999));
+
+    // Fetch all posted vouchers within this date window
+    const postedEntries = await JournalEntry.find({
+      user: userId,
+      status: 'Posted',
+      entryDate: { $gte: startOfMonth, $lte: endOfMonth },
+    });
+
+    // Also get all Revenue and Expense accounts from COA to display complete categories
+    const coaAccounts = await Account.find({
+      user: userId,
+      category: { $in: ['Revenue', 'Expense'] },
+    });
+
+    const revenueMap = {};
+    const expenseMap = {};
+
+    // Initialize map from COA
+    for (const acc of coaAccounts) {
+      if (acc.category === 'Revenue') {
+        revenueMap[acc.accountCode] = {
+          code: acc.accountCode,
+          name: acc.accountName,
+          category: 'Revenue',
+          total: 0,
+        };
+      } else if (acc.category === 'Expense') {
+        expenseMap[acc.accountCode] = {
+          code: acc.accountCode,
+          name: acc.accountName,
+          category: 'Expense',
+          total: 0,
+        };
+      }
+    }
+
+    let totalRevenue = 0;
+    let totalExpense = 0;
+
+    // Aggregate from posted voucher lines
+    for (const entry of postedEntries) {
+      for (const line of entry.lines) {
+        const netCredit = (Number(line.credit) || 0) - (Number(line.debit) || 0);
+        const netDebit = (Number(line.debit) || 0) - (Number(line.credit) || 0);
+
+        if (line.category === 'Revenue' || line.accountCode.startsWith('4')) {
+          if (!revenueMap[line.accountCode]) {
+            revenueMap[line.accountCode] = {
+              code: line.accountCode,
+              name: line.accountName,
+              category: 'Revenue',
+              total: 0,
+            };
+          }
+          revenueMap[line.accountCode].total += netCredit;
+          totalRevenue += netCredit;
+        } else if (line.category === 'Expense' || line.accountCode.startsWith('5')) {
+          if (!expenseMap[line.accountCode]) {
+            expenseMap[line.accountCode] = {
+              code: line.accountCode,
+              name: line.accountName,
+              category: 'Expense',
+              total: 0,
+            };
+          }
+          expenseMap[line.accountCode].total += netDebit;
+          totalExpense += netDebit;
+        }
+      }
+    }
+
+    const revenueList = Object.values(revenueMap).filter(r => r.total !== 0);
+    const expenseList = Object.values(expenseMap).sort((a, b) => b.total - a.total);
+
+    const netProfitOrLoss = totalRevenue - totalExpense;
+    const isProfitable = netProfitOrLoss >= 0;
+    const margin = totalRevenue > 0 ? ((netProfitOrLoss / totalRevenue) * 100).toFixed(1) : '0.0';
+
+    res.status(200).json({
+      period: {
+        month: selectedMonth,
+        year: selectedYear,
+        startDate: startOfMonth,
+        endDate: endOfMonth,
+      },
+      summary: {
+        totalRevenue,
+        totalExpense,
+        netProfitOrLoss,
+        isProfitable,
+        margin: `${margin}%`,
+        vouchersPosted: postedEntries.length,
+      },
+      revenueBreakdown: revenueList,
+      expenseBreakdown: expenseList,
+    });
+  } catch (error) {
+    console.error("Profit & Loss Report Error:", error.message);
+    res.status(500).json({ message: "Failed to generate monthly Profit & Loss report." });
+  }
+};
+
+// 2. TRIAL BALANCE (D365 INTEGRITY CHECK)
+export const getTrialBalance = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    // Fetch all accounts
+    const accounts = await Account.find({ user: userId }).sort({ accountCode: 1 });
+
+    // Fetch all posted vouchers for debit/credit movements
+    const postedEntries = await JournalEntry.find({
+      user: userId,
+      status: 'Posted',
+    });
+
+    const movements = {};
+    for (const entry of postedEntries) {
+      for (const line of entry.lines) {
+        const code = line.accountCode;
+        if (!movements[code]) {
+          movements[code] = { debit: 0, credit: 0 };
+        }
+        movements[code].debit += Number(line.debit) || 0;
+        movements[code].credit += Number(line.credit) || 0;
+      }
+    }
+
+    let grandTotalDebit = 0;
+    let grandTotalCredit = 0;
+
+    const trialBalanceRows = accounts.map((acc) => {
+      const mov = movements[acc.accountCode] || { debit: 0, credit: 0 };
+      const currentBalance = Number(acc.balance) || 0;
+
+      let debitBalance = 0;
+      let creditBalance = 0;
+
+      // Normal balance side:
+      // Asset & Expense -> Debit balance
+      // Liability, Equity & Revenue -> Credit balance
+      if (['Asset', 'Expense'].includes(acc.category)) {
+        if (currentBalance >= 0) {
+          debitBalance = currentBalance;
+        } else {
+          creditBalance = Math.abs(currentBalance);
+        }
+      } else {
+        if (currentBalance >= 0) {
+          creditBalance = currentBalance;
+        } else {
+          debitBalance = Math.abs(currentBalance);
+        }
+      }
+
+      grandTotalDebit += debitBalance;
+      grandTotalCredit += creditBalance;
+
+      return {
+        id: acc._id,
+        accountCode: acc.accountCode,
+        accountName: acc.accountName,
+        category: acc.category,
+        periodDebit: mov.debit,
+        periodCredit: mov.credit,
+        debitBalance,
+        creditBalance,
+        netBalance: currentBalance,
+      };
+    });
+
+    const difference = Math.abs(grandTotalDebit - grandTotalCredit);
+    const isBalanced = difference < 0.01;
+
+    res.status(200).json({
+      rows: trialBalanceRows,
+      totals: {
+        totalDebit: grandTotalDebit,
+        totalCredit: grandTotalCredit,
+        difference,
+        isBalanced,
+      },
+    });
+  } catch (error) {
+    console.error("Trial Balance Error:", error.message);
+    res.status(500).json({ message: "Failed to generate Trial Balance." });
+  }
+};
+
+// 3. ACCOUNT LEDGER STATEMENT (DRILL-DOWN INQUIRY)
+export const getAccountStatement = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { accountId } = req.params;
+
+    const account = await Account.findOne({ _id: accountId, user: userId });
+    if (!account) {
+      return res.status(404).json({ message: "Account not found." });
+    }
+
+    // Find all posted journal entries containing this account
+    const entries = await JournalEntry.find({
+      user: userId,
+      status: 'Posted',
+      'lines.account': account._id,
+    }).sort({ entryDate: 1 });
+
+    let runningBalance = 0;
+    const statementLines = [];
+
+    for (const entry of entries) {
+      for (const line of entry.lines) {
+        if (line.account.toString() === account._id.toString()) {
+          const debit = Number(line.debit) || 0;
+          const credit = Number(line.credit) || 0;
+
+          if (['Asset', 'Expense'].includes(account.category)) {
+            runningBalance += (debit - credit);
+          } else {
+            runningBalance += (credit - debit);
+          }
+
+          statementLines.push({
+            voucherNumber: entry.voucherNumber,
+            batchId: entry.batchId,
+            journalType: entry.journalType,
+            date: entry.entryDate,
+            description: line.description || entry.description,
+            debit,
+            credit,
+            runningBalance,
+          });
+        }
+      }
+    }
+
+    res.status(200).json({
+      account: {
+        id: account._id,
+        code: account.accountCode,
+        name: account.accountName,
+        category: account.category,
+        currentBalance: account.balance,
+      },
+      transactions: statementLines,
+    });
+  } catch (error) {
+    console.error("Ledger Statement Error:", error.message);
+    res.status(500).json({ message: "Failed to retrieve account statement." });
+  }
+};
+
+// 4. GET CHART OF ACCOUNTS (FOR DROPDOWNS & SELECTORS)
+export const getAccounts = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const accounts = await Account.find({ user: userId }).sort({ accountCode: 1 });
+    res.status(200).json(accounts);
+  } catch (error) {
+    res.status(500).json({ message: "Failed to retrieve Chart of Accounts." });
+  }
+};
