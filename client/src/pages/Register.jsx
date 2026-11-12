@@ -1,0 +1,323 @@
+import { useState, useEffect, useRef } from 'react';
+import API from '../api/axios';
+import { Eye, EyeOff, User, Mail, Lock, ShieldCheck, Loader2, CheckCircle2 } from 'lucide-react';
+
+const Register = () => {
+  const [step, setStep] = useState('auth'); 
+  const [isLogin, setIsLogin] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [formData, setFormData] = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
+  const [otp, setOtp] = useState(['', '', '', '', '', '']); 
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [onboarded, setOnboarded] = useState(false);
+  
+  const otpRefs = useRef([]);
+  const clearOtp = () => setOtp(['', '', '', '', '', '']);
+
+  const [validations, setValidations] = useState({
+    length: false,
+    specialChar: false,
+    uppercase: false,
+    match: false 
+  });
+
+  useEffect(() => {
+    const pass = formData.password;
+    setValidations({
+      length: pass.length >= 4 && pass.length <= 10,
+      specialChar: /[!@#$%^&*(),.?":{}|<>]/.test(pass),
+      uppercase: /[A-Z]/.test(pass),
+      match: pass === formData.confirmPassword && pass.length > 0 
+    });
+  }, [formData.password, formData.confirmPassword]);
+
+  const handleOtpChange = (value, index) => {
+    if (isNaN(value)) return;
+    const newOtp = [...otp];
+    newOtp[index] = value.substring(value.length - 1);
+    setOtp(newOtp);
+    if (value && index < 5) otpRefs.current[index + 1].focus();
+  };
+
+  const handleAction = async (e) => {
+    e.preventDefault();
+    if (!isLogin && (!validations.length || !validations.specialChar || !validations.uppercase)) {
+      setMessage("Security requirements not met.");
+      return;
+    }
+    setLoading(true);
+    setMessage('');
+    
+    const endpoint = isLogin ? 'login' : 'register';
+    try {
+      const res = await API.post(`/auth/${endpoint}`, formData);
+      if (!isLogin) {
+        localStorage.setItem('userInfo', JSON.stringify(res.data));
+        setMessage("Identity Confirmed. Initializing Security Node...");
+        setLoading(false);
+        setTimeout(() => {
+          clearOtp(); 
+          setStep('otp');
+          setLoading(false);
+          setMessage("Check your terminal for the verification code.");
+        }, 2500);
+      } else {
+        localStorage.clear();
+
+        localStorage.setItem('userInfo', JSON.stringify(res.data));
+        setMessage("Access Granted. Initializing Session...");
+        setLoading(false);
+        setTimeout(() => {
+            window.location.href = '/dashboard'; 
+        }, 1500);
+      }
+    } catch (err) {
+      setMessage(err.response?.data?.message || "Action failed");
+      setLoading(false);
+    }
+  };
+
+  const verifyOtp = async (e) => {
+  e.preventDefault();
+  setLoading(true);
+  try {
+    await API.post(`/auth/verify-otp`, { 
+      email: formData.email, 
+      otp: otp.join('') 
+    });
+
+    setMessage("Account activated! Finalizing configuration...");
+
+    setTimeout(() => {
+      clearOtp();
+      setStep('auth');
+      setIsLogin(true);
+      setOnboarded(true);
+      setLoading(false);
+      setMessage('');
+
+      // ✅ Persist onboarded status in localStorage
+      const stored = JSON.parse(localStorage.getItem('userInfo')) || {};
+      stored.isOnboarded = true;
+      localStorage.setItem('userInfo', JSON.stringify(stored));
+
+      // Redirect to dashboard after onboarding
+      window.location.href = '/dashboard';
+    }, 2500);
+
+  } catch (err) {
+    setMessage("Invalid or expired code.");
+    setLoading(false);
+  }
+};
+
+  // --- RECOVERY FUNCTIONS (COMBINED RESET PAGE) ---
+
+  const handleForgotRequest = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage('');
+    try {
+      await API.post(`/auth/forgot-password`, { email: formData.email });
+      setStep('reset'); // Move to the combined OTP/New Password screen
+      setMessage("Reset code sent to your terminal.");
+    } catch (err) {
+      setMessage(err.response?.data?.message || "User node not found.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    // Validate password rules before sending
+    if (!validations.length || !validations.specialChar || !validations.uppercase) {
+      setMessage("Security rules must be met for reset.");
+      return;
+    }
+    // Validate OTP is filled
+    if (otp.join('').length < 6) {
+      setMessage("Please enter the 6-digit verification code.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await API.post(`/auth/reset-password`, { 
+        email: formData.email, 
+        otp: otp.join(''), 
+        newPassword: formData.password 
+      });
+      setMessage("Credentials updated. Resetting access...");
+      setTimeout(() => {
+        clearOtp();
+        setStep('auth');
+        setIsLogin(true);
+        setLoading(false);
+        setMessage("Security breach patched. Please login.");
+      }, 2000);
+    } catch (err) {
+      setMessage(err.response?.data?.message || "Invalid code or reset failed.");
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-white font-sans">
+      <div className="h-16 w-full"></div>
+      <div className="w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-[2rem] overflow-hidden flex shadow-2xl min-h-[520px]">
+        
+        {/* LEFT SIDE PANEL */}
+        <div className={`hidden md:flex md:w-5/12 p-8 flex-col justify-between transition-all duration-700 
+          ${(step === 'otp' || step === 'reset') ? 'bg-emerald-600' : isLogin ? 'bg-slate-800' : 'bg-blue-600'}`}>
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+               <ShieldCheck size={28} className="text-white" />
+               <h1 className="text-2xl font-black leading-none tracking-tighter uppercase">TREASURY<br/>INTELLIGENCE</h1>
+            </div>
+            <p className="text-blue-100 text-[13px] font-light leading-relaxed">
+              {step === 'forgot' ? "Recover your financial node access." : 
+               step === 'reset' ? "Verify identity to update secure credentials." :
+               step === 'otp' ? "Verification required to secure your financial node." : 
+               isLogin ? "Authorized personnel only. Enter terminal credentials." : 
+               "Initialize your node in the global capital network."}
+            </p>
+          </div>
+          <button onClick={() => { setStep('auth'); setIsLogin(!isLogin); setMessage(''); setOnboarded(false); }} 
+            className="text-[10px] font-bold uppercase tracking-widest border border-white/20 px-6 py-2.5 rounded-full hover:bg-white/10 transition-all active:scale-95" disabled={loading}>
+            {isLogin ? "Create Account" : "Access Terminal"}
+          </button>
+        </div>
+
+        {/* RIGHT SIDE CONTENT */}
+        <div className="w-full md:w-7/12 p-8 flex flex-col justify-center bg-slate-900">
+          <div className="max-w-[300px] mx-auto w-full">
+            
+            {/* 1. AUTH SCREEN */}
+            {step === 'auth' && (
+              <>
+                <h2 className="text-xl font-bold mb-1 tracking-tight">{isLogin ? "Sign In" : "Register Agent"}</h2>
+                <p className="text-slate-500 text-[11px] mb-6 font-medium uppercase tracking-wider italic">Authentication Required</p>
+                
+                {onboarded && isLogin && (
+                    <div className="mb-6 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-3 animate-in zoom-in-95 duration-500">
+                        <CheckCircle2 className="text-emerald-500" size={20} />
+                        <span className="text-emerald-400 text-[11px] font-bold leading-tight uppercase tracking-tight">Onboarded successfully. Access allowed.</span>
+                    </div>
+                )}
+
+                <form onSubmit={handleAction} className="space-y-3">
+                  {!isLogin && (
+                    <div className="relative group">
+                      <User className="absolute left-3 top-3.5 text-slate-600 group-focus-within:text-blue-500 transition-colors" size={16} />
+                      <input type="text" placeholder="Full Name" className="w-full bg-slate-950 border border-slate-800 pl-10 pr-4 py-3 rounded-xl text-sm focus:border-blue-500 outline-none transition-all" required onChange={(e) => setFormData({...formData, fullName: e.target.value})} />
+                    </div>
+                  )}
+                  <div className="relative group">
+                    <Mail className="absolute left-3 top-3.5 text-slate-600 group-focus-within:text-blue-500 transition-colors" size={16} />
+                    <input type="email" placeholder="Email Address" className="w-full bg-slate-950 border border-slate-800 pl-10 pr-4 py-3 rounded-xl text-sm focus:border-blue-500 outline-none transition-all" required onChange={(e) => setFormData({...formData, email: e.target.value})} />
+                  </div>
+                  <div className="relative group">
+                    <Lock className="absolute left-3 top-3.5 text-slate-600 group-focus-within:text-blue-500 transition-colors" size={16} />
+                    <input type={showPassword ? "text" : "password"} placeholder="Password" className="w-full bg-slate-950 border border-slate-800 pl-10 pr-10 py-3 rounded-xl text-sm focus:border-blue-500 outline-none transition-all" required onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3.5 text-slate-600 hover:text-slate-300">
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {isLogin && <button type="button" onClick={() => { setStep('forgot'); setMessage(''); }} className="text-[10px] text-slate-500 hover:text-blue-400 mt-1">Forgot Password?</button>}
+                  {!isLogin && (
+                    <div className="pt-2 space-y-1.5 px-1">
+                      <ValidationItem label="4-10 Characters" isValid={validations.length} />
+                      <ValidationItem label="Special Character (@, #, $)" isValid={validations.specialChar} />
+                      <ValidationItem label="Uppercase Letter" isValid={validations.uppercase} />
+                    </div>
+                  )}
+                  <button disabled={loading} className="w-full bg-white text-black font-black py-3.5 rounded-full mt-4 hover:bg-slate-200 transition-all text-[11px] tracking-[0.15em] uppercase shadow-lg flex items-center justify-center disabled:opacity-70">
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : (isLogin ? "INITIALIZE SESSION" : "CONFIRM IDENTITY")}
+                  </button>
+                </form>
+              </>
+            )}
+
+            {/* 2. FORGOT PASSWORD (EMAIL INPUT ONLY) */}
+            {step === 'forgot' && (
+              <div className="animate-in slide-in-from-bottom-2 duration-500">
+                <h2 className="text-xl font-bold mb-1 tracking-tight">Recover Access</h2>
+                <p className="text-slate-500 text-[11px] mb-8 font-medium uppercase tracking-wider italic text-blue-400">Step 1: Identity Search</p>
+                <form onSubmit={handleForgotRequest} className="space-y-4">
+                  <div className="relative group">
+                    <Mail className="absolute left-3 top-3.5 text-slate-600" size={16} />
+                    <input type="email" placeholder="Registered Email" className="w-full bg-slate-950 border border-slate-800 pl-10 pr-4 py-3 rounded-xl text-sm focus:border-blue-500 outline-none transition-all" required onChange={(e) => setFormData({...formData, email: e.target.value})} />
+                  </div>
+                  <button disabled={loading} className="w-full bg-blue-600 text-white font-black py-3.5 rounded-full uppercase text-[11px] tracking-[0.15em] flex items-center justify-center">
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : "SEND RECOVERY CODE"}
+                  </button>
+                  <button type="button" onClick={() => setStep('auth')} className="w-full text-[10px] text-slate-600 font-bold uppercase tracking-widest hover:text-white mt-2">Cancel</button>
+                </form>
+              </div>
+            )}
+
+            {/* 3. RESET SCREEN (OTP + NEW PASS COMBINED) */}
+            {step === 'reset' && (
+              <div className="animate-in slide-in-from-right-4 duration-500">
+                <h2 className="text-xl font-bold mb-1 tracking-tight">New Credentials</h2>
+                <p className="text-slate-500 text-[10px] mb-6 font-bold uppercase tracking-wider text-emerald-400 italic">Step 2: Verification & Patching</p>
+                
+                <div className="flex justify-between gap-2 mb-6">
+                  {otp.map((data, index) => (
+                    <input key={index} type="text" maxLength="1" ref={el => otpRefs.current[index] = el} value={data} onChange={e => handleOtpChange(e.target.value, index)} className="w-10 h-12 bg-slate-950 border border-slate-800 text-center text-lg font-bold rounded-lg focus:border-emerald-500 outline-none text-white transition-all" />
+                  ))}
+                </div>
+                
+                <form onSubmit={handleResetPassword} className="space-y-3">
+                  <div className="relative group">
+                    <Lock className="absolute left-3 top-3.5 text-slate-600" size={16} />
+                    <input type={showPassword ? "text" : "password"} placeholder="Set New Password" 
+                      className="w-full bg-slate-950 border border-slate-800 pl-10 pr-10 py-3 rounded-xl text-sm focus:border-blue-500 outline-none transition-all" 
+                      required onChange={(e) => setFormData({...formData, password: e.target.value})} />
+                  </div>
+                  
+                  <div className="px-1 space-y-1.5">
+                    <ValidationItem label="Security Rules Met" isValid={validations.length && validations.specialChar && validations.uppercase} />
+                  </div>
+                  
+                  <button disabled={loading} className="w-full bg-emerald-500 text-white font-black py-3.5 rounded-full uppercase text-[11px] tracking-[0.15em] flex items-center justify-center mt-4 shadow-lg shadow-emerald-500/20">
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : "UPDATE NODE"}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* 4. REGISTER OTP VERIFICATION */}
+            {step === 'otp' && (
+              <div className="animate-in fade-in slide-in-from-right-4 duration-500">
+                <h2 className="text-xl font-bold mb-1 tracking-tight">Verify Node</h2>
+                <p className="text-slate-500 text-[11px] mb-8 font-medium uppercase tracking-wider italic">6-Digit Code Required</p>
+                <div className="flex justify-between gap-2 mb-8">
+                  {otp.map((data, index) => (
+                    <input key={index} type="text" maxLength="1" ref={el => otpRefs.current[index] = el} value={data} onChange={e => handleOtpChange(e.target.value, index)} className="w-10 h-12 bg-slate-950 border border-slate-800 text-center text-lg font-bold rounded-lg focus:border-emerald-500 outline-none text-white" />
+                  ))}
+                </div>
+                <button onClick={verifyOtp} disabled={loading} className="w-full bg-emerald-500 text-white font-black py-3.5 rounded-full text-[11px] tracking-[0.15em] uppercase shadow-lg flex items-center justify-center">
+                  {loading ? <Loader2 className="animate-spin" size={18} /> : "VERIFY & ACTIVATE"}
+                </button>
+              </div>
+            )}
+
+            {message && <div className="mt-4 p-2 rounded-lg bg-blue-500/5 border border-blue-500/10 text-blue-400 text-[10px] text-center font-medium uppercase tracking-widest">{message}</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ValidationItem = ({ label, isValid }) => (
+  <div className="flex items-center gap-2">
+    <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isValid ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'bg-slate-700'}`}></div>
+    <span className={`text-[10px] tracking-tight transition-colors duration-300 ${isValid ? 'text-emerald-400 font-medium' : 'text-slate-600'}`}>{label}</span>
+  </div>
+);
+
+export default Register;
