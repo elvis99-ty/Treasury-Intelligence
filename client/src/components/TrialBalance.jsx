@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
-import { ShieldCheck, AlertCircle, Download, RefreshCw, CheckCircle2 } from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { ShieldCheck, AlertCircle, FileSpreadsheet, RefreshCw, CheckCircle2 } from 'lucide-react';
 
 const TrialBalance = ({ isDarkMode = true }) => {
   const [data, setData] = useState(null);
@@ -25,27 +26,43 @@ const TrialBalance = ({ isDarkMode = true }) => {
     fetchTrialBalance();
   }, []);
 
-  const exportCSV = () => {
+  const exportExcel = () => {
     if (!data) return;
 
-    let csv = 'data:text/csv;charset=utf-8,';
-    csv += 'Treasury Intelligence - Dynamics 365 Trial Balance Report\r\n';
-    csv += `Exported: ${new Date().toLocaleDateString()}\r\n\r\n`;
-    csv += 'Account Code,Account Name,Category,Period Debit,Period Credit,Debit Balance,Credit Balance\r\n';
+    const sheetRows = [
+      ['Treasury Intelligence - Dynamics 365 Trial Balance Report'],
+      [`Exported: ${new Date().toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}`],
+      [],
+      ['Account Code', 'Account Name', 'Category', 'Period Debit (NGN)', 'Period Credit (NGN)', 'Debit Balance (NGN)', 'Credit Balance (NGN)'],
+    ];
 
     data.rows.forEach((r) => {
-      csv += `${r.accountCode},"${r.accountName}",${r.category},${r.periodDebit},${r.periodCredit},${r.debitBalance},${r.creditBalance}\r\n`;
+      sheetRows.push([
+        r.accountCode,
+        r.accountName,
+        r.category,
+        r.periodDebit || 0,
+        r.periodCredit || 0,
+        r.debitBalance || 0,
+        r.creditBalance || 0,
+      ]);
     });
 
-    csv += `\r\nTOTALS,,,,${data.totals.totalDebit},${data.totals.totalCredit}\r\n`;
+    sheetRows.push([]);
+    sheetRows.push([
+      'TOTALS',
+      '',
+      '',
+      '',
+      '',
+      data.totals.totalDebit || 0,
+      data.totals.totalCredit || 0,
+    ]);
 
-    const encoded = encodeURI(csv);
-    const link = document.createElement('a');
-    link.setAttribute('href', encoded);
-    link.setAttribute('download', `Trial_Balance_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Trial Balance');
+    XLSX.writeFile(wb, `Trial_Balance_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const theme = {
@@ -83,11 +100,11 @@ const TrialBalance = ({ isDarkMode = true }) => {
           </button>
 
           <button
-            onClick={exportCSV}
+            onClick={exportExcel}
             disabled={!data}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-blue-600/20 disabled:opacity-50"
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-emerald-600/20 disabled:opacity-50"
           >
-            <Download size={14} /> Export CSV
+            <FileSpreadsheet size={14} /> Export to Excel
           </button>
         </div>
       </div>

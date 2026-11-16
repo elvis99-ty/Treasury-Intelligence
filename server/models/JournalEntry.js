@@ -54,7 +54,6 @@ const journalEntrySchema = new mongoose.Schema(
     },
     journalType: {
       type: String,
-      enum: ['BKR', 'MACJ', 'ACRJ', 'CPV', 'PCV', 'FAJ', 'TXJ', 'GEN'],
       default: 'GEN',
     },
     description: {
@@ -82,6 +81,33 @@ const journalEntrySchema = new mongoose.Schema(
     },
     postedAt: {
       type: Date,
+    },
+    inUse: {
+      type: Boolean,
+      default: false,
+    },
+    inUseBy: {
+      type: String,
+      default: '',
+    },
+    reversingEntry: {
+      type: Boolean,
+      default: false,
+    },
+    reversingDate: {
+      type: Date,
+    },
+    modifiedBy: {
+      type: String,
+      default: 'Admin',
+    },
+    rejectedBy: {
+      type: String,
+      default: '',
+    },
+    log: {
+      type: Boolean,
+      default: false,
     },
     lines: [journalLineSchema],
     totalDebit: {

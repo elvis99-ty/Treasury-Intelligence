@@ -38,12 +38,12 @@ export const getJournalEntryById = async (req, res) => {
 export const createJournalEntry = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { journalType, description, entryDate, fiscalPeriod, fiscalYear, lines } = req.body;
+    const { journalType, description, entryDate, fiscalPeriod, fiscalYear, lines, batchId: userBatchId, name } = req.body;
 
     const count = await JournalEntry.countDocuments({ user: userId });
-    const nextSeq = (count + 1).toString().padStart(6, '0');
-    const voucherNumber = `TI-V-${nextSeq}`;
-    const batchId = `TI-R-${nextSeq}`;
+    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const voucherNumber = `VCH-${nextSeq}`;
+    const batchId = userBatchId || `RS-E-${nextSeq}`;
 
     let totalDebit = 0;
     let totalCredit = 0;
@@ -57,7 +57,7 @@ export const createJournalEntry = async (req, res) => {
         totalCredit += credit;
 
         formattedLines.push({
-          account: line.accountId,
+          account: line.accountId || line.account,
           accountCode: line.accountCode,
           accountName: line.accountName,
           category: line.category,
@@ -72,12 +72,13 @@ export const createJournalEntry = async (req, res) => {
       user: userId,
       batchId,
       voucherNumber,
-      journalType: journalType || 'GEN',
+      journalType: name || journalType || 'GEN',
       description: description || '',
       entryDate: entryDate ? new Date(entryDate) : new Date(),
       fiscalPeriod: fiscalPeriod || 1,
       fiscalYear: fiscalYear || '2026-2027',
       status: 'Draft',
+      modifiedBy: req.user.fullName || 'Admin',
       lines: formattedLines,
       totalDebit,
       totalCredit,

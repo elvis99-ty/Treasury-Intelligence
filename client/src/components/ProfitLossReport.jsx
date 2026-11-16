@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
+import * as XLSX from 'xlsx';
 import { 
-  TrendingUp, TrendingDown, DollarSign, Calendar, Download, 
+  TrendingUp, TrendingDown, DollarSign, Calendar, FileSpreadsheet, 
   ArrowUpRight, ArrowDownRight, PieChart, ShieldCheck, RefreshCw 
 } from 'lucide-react';
 
@@ -48,38 +49,40 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
     fetchReport();
   }, [selectedMonth, selectedYear]);
 
-  const exportCSV = () => {
+  const exportExcel = () => {
     if (!report) return;
 
-    let csvContent = 'data:text/csv;charset=utf-8,';
-    csvContent += `Treasury Intelligence - Monthly Statement of Profit or Loss\r\n`;
-    csvContent += `Period: ${months.find(m => m.value === selectedMonth)?.label} ${selectedYear}\r\n\r\n`;
+    const monthLabel = months.find((m) => m.value === selectedMonth)?.label || selectedMonth;
+    const sheetRows = [
+      ['Treasury Intelligence - Monthly Statement of Profit or Loss'],
+      [`Period: ${monthLabel} ${selectedYear}`],
+      [],
+      ['REVENUE & INCOME'],
+      ['Account Code', 'Account Name', 'Amount (NGN)'],
+    ];
 
-    csvContent += `INCOME & REVENUE\r\n`;
-    csvContent += `Account Code,Account Name,Amount (NGN)\r\n`;
     report.revenueBreakdown.forEach((r) => {
-      csvContent += `${r.code},"${r.name}",${r.total}\r\n`;
+      sheetRows.push([r.code, r.name, r.total]);
     });
-    csvContent += `TOTAL REVENUE,,${report.summary.totalRevenue}\r\n\r\n`;
+    sheetRows.push(['TOTAL REVENUE', '', report.summary.totalRevenue]);
+    sheetRows.push([]);
 
-    csvContent += `EXPENSES & OUTFLOWS\r\n`;
-    csvContent += `Account Code,Account Name,Amount (NGN)\r\n`;
+    sheetRows.push(['EXPENSES & OPERATING OUTFLOWS']);
+    sheetRows.push(['Account Code', 'Account Name', 'Amount (NGN)']);
     report.expenseBreakdown.forEach((e) => {
-      csvContent += `${e.code},"${e.name}",${e.total}\r\n`;
+      sheetRows.push([e.code, e.name, e.total]);
     });
-    csvContent += `TOTAL EXPENSES,,${report.summary.totalExpense}\r\n\r\n`;
+    sheetRows.push(['TOTAL EXPENSES', '', report.summary.totalExpense]);
+    sheetRows.push([]);
 
-    csvContent += `NET RESULT\r\n`;
-    csvContent += `NET PROFIT OR LOSS,,${report.summary.netProfitOrLoss}\r\n`;
-    csvContent += `PROFIT MARGIN,,${report.summary.margin}\r\n`;
+    sheetRows.push(['NET SUMMARY']);
+    sheetRows.push(['Net Profit / (Loss)', '', report.summary.netProfitOrLoss]);
+    sheetRows.push(['Net Profit Margin', '', report.summary.margin]);
 
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `P&L_Statement_${selectedMonth}_${selectedYear}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'P&L Statement');
+    XLSX.writeFile(wb, `Profit_and_Loss_${monthLabel}_${selectedYear}.xlsx`);
   };
 
   const theme = {
@@ -146,11 +149,11 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
           </button>
 
           <button
-            onClick={exportCSV}
+            onClick={exportExcel}
             disabled={!report}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-blue-600/20 disabled:opacity-50"
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-emerald-600/20 disabled:opacity-50"
           >
-            <Download size={14} /> Export CSV
+            <FileSpreadsheet size={14} /> Export to Excel
           </button>
         </div>
       </div>
