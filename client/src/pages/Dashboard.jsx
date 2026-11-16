@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import API from '../api/axios';
 import { 
   LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, 
-  Bell, Search, ChevronRight, ChevronDown, Sun, Moon 
+  Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff 
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
 import ProfitLossReport from '../components/ProfitLossReport';
@@ -14,6 +14,9 @@ const Dashboard = () => {
   const [activeTab, setActiveTab] = useState('Overview');
   const [isTreasuryOpen, setIsTreasuryOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(true);
+  const [balancesHidden, setBalancesHidden] = useState(false);
+  const [overviewData, setOverviewData] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
 
   useEffect(() => {
     const syncDashboardData = async () => {
@@ -32,8 +35,6 @@ const Dashboard = () => {
 
         // FETCH LIVE DATA FROM DATABASE
         const response = await API.get('/user/dashboard-data');
-
-
 
         // Strict Onboarding Check
         if (response.data.isOnboarded !== true) {
@@ -56,14 +57,28 @@ const Dashboard = () => {
     syncDashboardData();
   }, []);
 
+  useEffect(() => {
+    const fetchOverview = async () => {
+      setOverviewLoading(true);
+      try {
+        const { data } = await API.get('/reports/overview');
+        setOverviewData(data);
+      } catch (err) {
+        console.error('Overview fetch failed:', err);
+      } finally {
+        setOverviewLoading(false);
+      }
+    };
+
+    if (activeTab === 'Overview') {
+      fetchOverview();
+    }
+  }, [activeTab]);
+
   const handleLogout = () => {
     localStorage.removeItem("userInfo");
     window.location.href = "/";
   };
-
-  const getSum = (arr) => (
-    arr ? arr.reduce((acc, item) => acc + (Number(item.balance) || 0), 0) : 0
-  );
 
   // Synchronizing View
   if (loading) {
@@ -174,6 +189,14 @@ const Dashboard = () => {
 
           <div className="flex items-center gap-4">
             <button 
+              onClick={() => setBalancesHidden(!balancesHidden)}
+              className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-slate-400 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+              title={balancesHidden ? 'Show balances' : 'Hide balances'}
+            >
+              {balancesHidden ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+
+            <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
               className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-yellow-500 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
             >
@@ -200,29 +223,177 @@ const Dashboard = () => {
 
         <div className="flex-1 overflow-y-auto p-8">
           {activeTab === 'Overview' && (
-            <section className="animate-in fade-in duration-500">
-              <div className="mb-8 flex justify-between items-end">
+            <section className="animate-in fade-in duration-500 space-y-8">
+              {/* PAGE HEADER */}
+              <div className="flex justify-between items-end">
                 <div>
-                  <h2 className={`text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>System Overview</h2>
-                  <p className={theme.subText}>Live ledger distribution from database nodes.</p>
+                  <h2 className={`text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                    Treasury Overview
+                  </h2>
+                  <p className={theme.subText}>Live ledger cockpit — real-time position from posted vouchers.</p>
                 </div>
-                <div className="text-right">
-                  <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.3em] mb-1">Total Treasury Position</p>
-                  <p className={`text-2xl font-black ${!isDarkMode ? 'text-slate-900' : ''}`}>
-                    ₦{getSum(user.banks).toLocaleString()}
-                  </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setActiveTab('Journal')}
+                    className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition-all"
+                  >
+                    + Record Transaction
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('Analytics')}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest border transition-all ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
+                  >
+                    View P&L Report
+                  </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <StatCard isDarkMode={isDarkMode} title="Treasury Nodes" value={`${user.banks?.length || 0} Banks Active`} trend={`₦${getSum(user.banks).toLocaleString()}`} />
-                <StatCard isDarkMode={isDarkMode} title="Asset Registry" value={`${user.assets?.length || 0} Assets Map`} trend={`Value: ₦${getSum(user.assets).toLocaleString()}`} />
-                <StatCard isDarkMode={isDarkMode} title="Receivables" value={`${user.customers?.length || 0} Customers`} trend={`Current: ₦${getSum(user.customers).toLocaleString()}`} />
-                <StatCard isDarkMode={isDarkMode} title="Payables" value={`${user.vendors?.length || 0} Vendors`} trend={`Due: ₦${getSum(user.vendors).toLocaleString()}`} />
-                <StatCard isDarkMode={isDarkMode} title="Liabilities" value={`${user.liabilities?.length || 0} Liabilities`} trend={`Due: ₦${getSum(user.liabilities).toLocaleString()}`} />
-                <StatCard isDarkMode={isDarkMode} title="Income Streams" value={`${user.revenue?.length || 0} Channels`} trend="Status: Operational" />
-                <StatCard isDarkMode={isDarkMode} title="Cost Centers" value={`${user.expenses?.length || 0} Categories`} trend="Status: Monitoring" />
-              </div>
+              {/* KPI CARDS */}
+              {overviewLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {[...Array(4)].map((_, i) => (
+                    <div key={i} className={`p-6 rounded-[1.5rem] border animate-pulse ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div className="h-3 w-24 bg-slate-700 rounded mb-3" />
+                      <div className="h-8 w-32 bg-slate-700 rounded mb-2" />
+                      <div className="h-3 w-16 bg-slate-800 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : overviewData ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {/* Liquid Capital */}
+                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Liquid Capital</p>
+                    <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                      {balancesHidden ? '₦ ••••••' : `₦${(overviewData.liquidCapital || 0).toLocaleString()}`}
+                    </p>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">
+                      Cash &amp; Bank Accounts
+                    </span>
+                  </div>
+
+                  {/* Net Worth */}
+                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Net Worth</p>
+                    <p className={`text-2xl font-black mb-2 ${overviewData.netWorth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {balancesHidden ? '₦ ••••••' : `₦${(overviewData.netWorth || 0).toLocaleString()}`}
+                    </p>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-500/10 text-slate-400">
+                      Assets − Liabilities
+                    </span>
+                  </div>
+
+                  {/* This Month P&L */}
+                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">This Month P&L</p>
+                    <p className={`text-2xl font-black mb-2 ${overviewData.monthly?.isProfitable ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {balancesHidden ? '₦ ••••••' : `${overviewData.monthly?.isProfitable ? '+' : '-'}₦${Math.abs(overviewData.monthly?.net || 0).toLocaleString()}`}
+                    </p>
+                    <span className={`text-[10px] font-bold px-2 py-1 rounded-md ${overviewData.monthly?.isProfitable ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>
+                      {overviewData.monthly?.isProfitable ? '▲ Profit' : '▼ Loss'} · {overviewData.monthly?.margin || '0.0'}% margin
+                    </span>
+                  </div>
+
+                  {/* Monthly Burn */}
+                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Monthly Burn</p>
+                    <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                      {balancesHidden ? '₦ ••••••' : `₦${(overviewData.monthly?.expense || 0).toLocaleString()}`}
+                    </p>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-rose-500/10 text-rose-500">
+                      Total Expenses This Month
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className={`p-8 rounded-[1.5rem] border-2 border-dashed text-center ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <p className="text-slate-500 text-sm">No ledger data yet. Post your first journal voucher to see live metrics.</p>
+                  <button onClick={() => setActiveTab('Journal')} className="mt-4 px-4 py-2 rounded-xl text-xs font-black uppercase bg-blue-600 text-white hover:bg-blue-500 transition-all">
+                    Open General Journal
+                  </button>
+                </div>
+              )}
+
+              {/* RECENT TRANSACTIONS */}
+              {overviewData && overviewData.recentTransactions?.length > 0 && (
+                <div>
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className={`text-sm font-black uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : ''}`}>Recent Transactions</h3>
+                    <button onClick={() => setActiveTab('Journal')} className="text-blue-500 text-xs font-bold hover:underline">
+                      View All Vouchers →
+                    </button>
+                  </div>
+                  <div className={`rounded-[1.5rem] border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className={`border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Voucher</th>
+                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Description</th>
+                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Type</th>
+                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Date</th>
+                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">Amount (₦)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {overviewData.recentTransactions.map((tx, i) => (
+                          <tr
+                            key={i}
+                            onClick={() => setActiveTab('Journal')}
+                            className={`border-b last:border-0 cursor-pointer transition-colors ${isDarkMode ? 'border-slate-800/50 hover:bg-white/5' : 'border-slate-50 hover:bg-blue-50/50'}`}
+                          >
+                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-bold">{tx.voucherNumber}</td>
+                            <td className="px-6 py-4 text-xs font-medium">{tx.description}</td>
+                            <td className="px-6 py-4">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400">
+                                {tx.journalType}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-xs text-slate-500">
+                              {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </td>
+                            <td className="px-6 py-4 text-right font-mono text-xs font-bold">
+                              {balancesHidden ? '••••••' : `₦${(tx.amount || 0).toLocaleString()}`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ACCOUNT SUMMARY STRIP */}
+              {overviewData && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <div>
+                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Total Assets</p>
+                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                        {balancesHidden ? '••••••' : `₦${(overviewData.totalAssets || 0).toLocaleString()}`}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">ASSETS</span>
+                  </div>
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <div>
+                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Total Liabilities</p>
+                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                        {balancesHidden ? '••••••' : `₦${(overviewData.totalLiabilities || 0).toLocaleString()}`}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-rose-500/10 text-rose-500">LIAB.</span>
+                  </div>
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <div>
+                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Chart of Accounts</p>
+                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>{overviewData.accountCount} Accounts</p>
+                    </div>
+                    <button onClick={() => setActiveTab('TrialBalance')} className="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-500/10 text-slate-400 hover:text-blue-500 transition-colors">
+                      TRIAL BAL →
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -331,15 +502,5 @@ const FiscalCalendar = ({ user, isDarkMode }) => {
     </div>
   );
 };
-
-const StatCard = ({ title, value, trend, isDarkMode }) => (
-  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">{title}</p>
-    <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>{value}</p>
-    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">
-      {trend}
-    </span>
-  </div>
-);
 
 export default Dashboard;

@@ -5,12 +5,14 @@ import {
   getTrialBalance,
   getAccountStatement,
   getAccounts,
+  getOverviewData,
 } from '../controllers/reportController.js';
 
 const router = express.Router();
 
 router.use(protect);
 
+router.get('/overview', getOverviewData);
 router.get('/profit-loss', getProfitAndLoss);
 router.get('/trial-balance', getTrialBalance);
 router.get('/statement/:accountId', getAccountStatement);

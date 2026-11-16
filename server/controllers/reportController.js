@@ -275,3 +275,110 @@ export const getAccounts = async (req, res) => {
     res.status(500).json({ message: "Failed to retrieve Chart of Accounts." });
   }
 };
+
+// 5. DASHBOARD OVERVIEW COCKPIT (live ledger)
+export const getOverviewData = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year  = now.getFullYear();
+
+    const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
+    const endOfMonth   = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+
+    // --- 1. All accounts grouped by category ---
+    const accounts = await Account.find({ user: userId });
+
+    let liquidCapital = 0;
+    let totalAssets   = 0;
+    let totalLiabilities = 0;
+
+    for (const acc of accounts) {
+      const bal = Number(acc.balance) || 0;
+      if (acc.category === 'Asset') {
+        totalAssets += bal;
+        // Liquid = only bank/cash accounts (1xxxxx)
+        if (acc.accountCode.startsWith('14') || acc.accountCode.startsWith('10') || acc.accountCode.startsWith('11')) {
+          liquidCapital += bal;
+        }
+      } else if (acc.category === 'Liability') {
+        totalLiabilities += bal;
+      }
+    }
+    const netWorth = totalAssets - totalLiabilities;
+
+    // --- 2. Current Month P&L summary ---
+    const monthlyEntries = await JournalEntry.find({
+      user: userId,
+      status: 'Posted',
+      entryDate: { $gte: startOfMonth, $lte: endOfMonth },
+    });
+
+    let monthlyRevenue = 0;
+    let monthlyExpense = 0;
+
+    for (const entry of monthlyEntries) {
+      for (const line of entry.lines) {
+        const credit = Number(line.credit) || 0;
+        const debit  = Number(line.debit)  || 0;
+        if (line.category === 'Revenue' || line.accountCode?.startsWith('4')) {
+          monthlyRevenue += (credit - debit);
+        } else if (line.category === 'Expense' || line.accountCode?.startsWith('5')) {
+          monthlyExpense += (debit - credit);
+        }
+      }
+    }
+    const monthlyNet = monthlyRevenue - monthlyExpense;
+
+    // --- 3. Recent transactions (last 7 posted vouchers) ---
+    const recentEntries = await JournalEntry.find({ user: userId, status: 'Posted' })
+      .sort({ postedAt: -1 })
+      .limit(7)
+      .select('voucherNumber journalType description entryDate totalDebit postedAt lines');
+
+    const recentTransactions = recentEntries.map(e => {
+      // Summarise the entry as a single readable line:
+      // Show the first line that has a debit (money out) or credit (money in) to give context
+      const summary = e.lines[0] ? {
+        accountName: e.lines[0].accountName,
+        accountCode: e.lines[0].accountCode,
+        category:    e.lines[0].category,
+        debit:  Number(e.lines[0].debit)  || 0,
+        credit: Number(e.lines[0].credit) || 0,
+      } : null;
+
+      return {
+        voucherNumber: e.voucherNumber,
+        journalType:   e.journalType,
+        description:   e.description,
+        date:          e.entryDate,
+        amount:        e.totalDebit,
+        summary,
+      };
+    });
+
+    res.status(200).json({
+      liquidCapital,
+      totalAssets,
+      totalLiabilities,
+      netWorth,
+      monthly: {
+        month,
+        year,
+        revenue:     monthlyRevenue,
+        expense:     monthlyExpense,
+        net:         monthlyNet,
+        isProfitable: monthlyNet >= 0,
+        margin: monthlyRevenue > 0
+          ? ((monthlyNet / monthlyRevenue) * 100).toFixed(1)
+          : '0.0',
+      },
+      recentTransactions,
+      accountCount: accounts.length,
+    });
+  } catch (error) {
+    console.error("Overview Data Error:", error.message);
+    res.status(500).json({ message: "Failed to load dashboard overview." });
+  }
+};
