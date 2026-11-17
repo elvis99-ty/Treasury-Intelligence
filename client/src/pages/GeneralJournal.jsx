@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import API from "../api/axios";
 import * as XLSX from "xlsx";
 import {
@@ -8,80 +8,92 @@ import {
   ArrowLeft,
   RefreshCw,
   FileSpreadsheet,
-  Check,
   CheckCircle2,
   AlertCircle,
   ChevronDown,
   Lock,
   Search,
-  Filter,
-  Layers,
-  HelpCircle,
   BookOpen,
 } from "lucide-react";
 
-// D365 Journal Names Registry
-const journalNames = [
+// Dynamics 365 Journal Names Catalog
+const journalNamesCatalog = [
+  { code: "BKR", name: "Bank Reconciliation Ajust" },
   { code: "SAL", name: "Salary & Payroll Journal" },
   { code: "CPV", name: "Cheque Payment Voucher" },
-  { code: "PCV", name: "Petty Cash Voucher" },
-  { code: "EXPCLM", name: "Expense Claim Journal" },
-  { code: "CALB", name: "Cash & Liquidity Bank Movement" },
-  { code: "SNFT", name: "Software / Service Invoice" },
-  { code: "PP03", name: "Prepayment Spread Journal" },
+  { code: "PCV", name: "Payment Cheque Voucher / Petty Cash" },
+  { code: "EXPCLM", name: "Expense Journal (Sapphire)" },
+  { code: "CALB", name: "Ecommerce Wallet Movement / Bank" },
+  { code: "SNFT", name: "Vendor Service & Software Invoice" },
+  { code: "PP03", name: "Prepayment Spread 03 Months" },
   { code: "DSSP", name: "Direct Settlement Journal" },
   { code: "JBR", name: "Journal Bank Reconciliation" },
-  { code: "BKR", name: "Bank Reconciliation Journal" },
   { code: "ACRJ", name: "Accrual Journal" },
   { code: "TXJ", name: "Tax & VAT Adjustment" },
   { code: "GEN", name: "General Ledger Journal" },
 ];
 
-const normalSide = (category) => {
-  if (category === "Asset" || category === "Expense") {
-    return { label: "Dr increases balance", badge: "DR", color: "text-blue-500" };
-  }
-  return { label: "Cr increases balance", badge: "CR", color: "text-amber-500" };
-};
+const accountTypes = [
+  "Ledger",
+  "Customer",
+  "Vendor",
+  "Project",
+  "Fixed assets",
+  "Bank",
+  "Petty cash",
+];
 
 const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
-  // Navigation / View: 'list' (General journals table) | 'lines' (Voucher lines table)
+  // View mode: 'list' (General journals table) | 'lines' (Voucher lines table)
   const [view, setView] = useState("list");
   const [batches, setBatches] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Selected row in General journals list
+  // Selected batch in General journals list
   const [selectedBatchId, setSelectedBatchId] = useState(null);
 
-  // Filter state
+  // List view filters
   const [filterShow, setFilterShow] = useState("Not posted"); // 'Not posted' | 'Posted' | 'All'
   const [filterUserOnly, setFilterUserOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTabSub, setActiveTabSub] = useState("List"); // 'List' | 'General' | 'Setup' | 'Blocking' | 'History'
+  const [activeTabSub, setActiveTabSub] = useState("List");
 
-  // Inline creation row state
+  // Inline new batch creation
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [newBatch, setNewBatch] = useState({
-    name: "CPV",
-    description: "",
-  });
+  const [newBatchName, setNewBatchName] = useState("");
+  const [newBatchDesc, setNewBatchDesc] = useState("");
+  const [showNameDropdown, setShowNameDropdown] = useState(false);
 
-  // Action status / banner
+  // Action status banner
   const [banner, setBanner] = useState({ type: "", text: "" });
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Lines view: selected line in voucher lines
+  // Lines view: selected line index in voucher lines
   const [selectedLineIndex, setSelectedLineIndex] = useState(0);
-  const [newLineForm, setNewLineForm] = useState({
+
+  // Inline new line entry form
+  const [newLine, setNewLine] = useState({
     date: new Date().toISOString().slice(0, 10),
-    accountType: "Ledger",
-    accountId: "",
+    voucher: "",
+    accountType: "Bank",
+    accountSearch: "",
+    account: null, // selected Account obj
     description: "",
     debit: "",
     credit: "",
-    offsetAccountType: "Bank",
+    offsetAccountType: "Ledger",
+    offsetAccountSearch: "",
+    offsetAccount: null, // selected Account obj
   });
+
+  // Autocomplete dropdown active states for line inputs
+  const [showAccountDropdown, setShowAccountDropdown] = useState(false);
+  const [showOffsetDropdown, setShowOffsetDropdown] = useState(false);
+
+  const accountRef = useRef(null);
+  const offsetRef = useRef(null);
+  const nameInputRef = useRef(null);
 
   // ── 1. FETCH DATA ──────────────────────────────────────────────────────────
   const fetchData = async () => {
@@ -99,7 +111,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       }
     } catch (err) {
       console.error("Failed to load Dynamics 365 ledger data:", err);
-      showBanner("error", "Failed to synchronize with Dynamics 365 ledger nodes.");
+      showBanner("error", "Failed to synchronize with Treasury Intelligence ledger nodes.");
     } finally {
       setLoading(false);
     }
@@ -118,10 +130,8 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
   // ── 2. FILTERED BATCHES ───────────────────────────────────────────────────
   const filteredBatches = batches.filter((b) => {
-    // Show filter
     if (filterShow === "Not posted" && b.status === "Posted") return false;
     if (filterShow === "Posted" && b.status !== "Posted") return false;
-    // Search query
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchNumber = (b.batchId || b.voucherNumber || "").toLowerCase().includes(q);
@@ -132,26 +142,60 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     return true;
   });
 
-  // ── 3. ACTIONS: NEW BATCH ─────────────────────────────────────────────────
+  // Filtered journal names for the typeahead lookup in Screenshot 1
+  const filteredJournalNames = journalNamesCatalog.filter((jn) => {
+    if (!newBatchName.trim()) return true;
+    const q = newBatchName.toLowerCase();
+    return jn.code.toLowerCase().includes(q) || jn.name.toLowerCase().includes(q);
+  });
+
+  // Filtered accounts for Line Primary Account typeahead
+  const filteredPrimaryAccounts = accounts.filter((acc) => {
+    if (!newLine.accountSearch.trim()) return true;
+    const q = newLine.accountSearch.toLowerCase();
+    return (
+      acc.accountCode.toLowerCase().includes(q) ||
+      acc.accountName.toLowerCase().includes(q) ||
+      acc.category.toLowerCase().includes(q)
+    );
+  });
+
+  // Filtered accounts for Line Offset Account typeahead
+  const filteredOffsetAccounts = accounts.filter((acc) => {
+    if (!newLine.offsetAccountSearch.trim()) return true;
+    const q = newLine.offsetAccountSearch.toLowerCase();
+    return (
+      acc.accountCode.toLowerCase().includes(q) ||
+      acc.accountName.toLowerCase().includes(q) ||
+      acc.category.toLowerCase().includes(q)
+    );
+  });
+
+  // ── 3. ACTIONS: CREATE BATCH ──────────────────────────────────────────────
+  const handleSelectJournalName = (jn) => {
+    setNewBatchName(jn.code);
+    setNewBatchDesc(jn.name);
+    setShowNameDropdown(false);
+  };
+
   const handleCreateBatch = async () => {
-    if (!newBatch.description.trim()) {
-      showBanner("error", "Please provide a description for the new journal batch.");
-      return;
-    }
+    const code = newBatchName.trim().toUpperCase() || "GEN";
+    const desc = newBatchDesc.trim() || journalNamesCatalog.find((j) => j.code === code)?.name || "General Ledger Journal";
+
     setActionLoading(true);
     try {
       const { data } = await API.post("/journal", {
-        name: newBatch.name,
-        journalType: newBatch.name,
-        description: newBatch.description,
+        name: code,
+        journalType: code,
+        description: desc,
         lines: [],
       });
       setBatches([data, ...batches]);
       setSelectedBatchId(data._id);
       setIsCreatingNew(false);
-      setNewBatch({ name: "CPV", description: "" });
+      setNewBatchName("");
+      setNewBatchDesc("");
       showBanner("success", `Journal batch ${data.batchId || data.voucherNumber} created.`);
-      // Immediately open lines just like D365
       setView("lines");
     } catch (err) {
       showBanner("error", err.response?.data?.message || "Failed to create journal batch.");
@@ -164,7 +208,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   const handleDeleteBatch = async () => {
     if (!selectedBatch) return;
     if (selectedBatch.status === "Posted") {
-      showBanner("error", "Posted journal batches cannot be deleted under Dynamics 365 audit rules.");
+      showBanner("error", "Posted journal batches cannot be deleted under Treasury Intelligence audit rules.");
       return;
     }
     if (!confirm(`Delete journal batch ${selectedBatch.batchId || selectedBatch.voucherNumber}?`)) return;
@@ -180,41 +224,47 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     }
   };
 
-  // ── 5. ACTIONS: ADD LINE TO VOUCHER ───────────────────────────────────────
+  // ── 5. ACTIONS: ADD VOUCHER LINE (WITH OFFSET ACCOUNT) ────────────────────
   const handleAddLine = async () => {
-    if (!selectedBatch || !newLineForm.accountId) {
-      showBanner("error", "Please select an account for the voucher line.");
+    if (!selectedBatch) return;
+
+    if (!newLine.account) {
+      showBanner("error", "Please select a primary account.");
       return;
     }
 
-    const acc = accounts.find((a) => a._id === newLineForm.accountId);
-    if (!acc) return;
-
-    const debit = parseFloat(newLineForm.debit) || 0;
-    const credit = parseFloat(newLineForm.credit) || 0;
+    const debit = parseFloat(newLine.debit) || 0;
+    const credit = parseFloat(newLine.credit) || 0;
 
     if (debit <= 0 && credit <= 0) {
       showBanner("error", "Please specify a Debit or Credit amount.");
       return;
     }
 
-    const nextVoucherSeq = `${selectedBatch.voucherNumber || "VCH"}-${(selectedBatch.lines.length + 1)
-      .toString()
-      .padStart(2, "0")}`;
+    const nextLineIndex = (selectedBatch.lines?.length || 0) + 1;
+    const voucherLineNumber = `TI-${nextLineIndex.toString().padStart(5, "0")}/12/1`;
 
-    const newLineObj = {
-      account: acc._id,
-      accountCode: acc.accountCode,
-      accountName: acc.accountName,
-      category: acc.category,
-      description: newLineForm.description || selectedBatch.description,
+    const formattedLine = {
+      date: newLine.date || new Date().toISOString().slice(0, 10),
+      voucherLineNumber,
+      company: "TI",
+      accountType: newLine.accountType,
+      account: newLine.account._id,
+      accountCode: newLine.account.accountCode,
+      accountName: newLine.account.accountName,
+      category: newLine.account.category,
+      description: newLine.description || selectedBatch.description,
       debit,
       credit,
-      voucherLineNumber: nextVoucherSeq,
-      date: newLineForm.date,
+      offsetCompany: "TI",
+      offsetAccountType: newLine.offsetAccountType,
+      offsetAccount: newLine.offsetAccount ? newLine.offsetAccount._id : null,
+      offsetAccountCode: newLine.offsetAccount ? newLine.offsetAccount.accountCode : "",
+      offsetAccountName: newLine.offsetAccount ? newLine.offsetAccount.accountName : "",
+      offsetCategory: newLine.offsetAccount ? newLine.offsetAccount.category : "",
     };
 
-    const updatedLines = [...(selectedBatch.lines || []), newLineObj];
+    const updatedLines = [...(selectedBatch.lines || []), formattedLine];
 
     setActionLoading(true);
     try {
@@ -222,18 +272,22 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         lines: updatedLines,
       });
       setBatches(batches.map((b) => (b._id === data._id ? data : b)));
-      setNewLineForm({
+      setNewLine({
         date: new Date().toISOString().slice(0, 10),
-        accountType: "Ledger",
-        accountId: "",
+        voucher: "",
+        accountType: "Bank",
+        accountSearch: "",
+        account: null,
         description: "",
         debit: "",
         credit: "",
-        offsetAccountType: "Bank",
+        offsetAccountType: "Ledger",
+        offsetAccountSearch: "",
+        offsetAccount: null,
       });
-      showBanner("success", "Journal line added.");
+      showBanner("success", "Journal voucher line added.");
     } catch (err) {
-      showBanner("error", err.response?.data?.message || "Failed to append voucher line.");
+      showBanner("error", err.response?.data?.message || "Failed to add voucher line.");
     } finally {
       setActionLoading(false);
     }
@@ -242,7 +296,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   // ── 6. ACTIONS: REMOVE LINE ───────────────────────────────────────────────
   const handleRemoveLine = async (index) => {
     if (!selectedBatch || selectedBatch.status === "Posted") return;
-    const updatedLines = selectedBatch.lines.filter((_, idx) => idx !== index);
+    const updatedLines = (selectedBatch.lines || []).filter((_, idx) => idx !== index);
 
     setActionLoading(true);
     try {
@@ -250,7 +304,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         lines: updatedLines,
       });
       setBatches(batches.map((b) => (b._id === data._id ? data : b)));
-      showBanner("success", "Line removed.");
+      showBanner("success", "Voucher line removed.");
     } catch (err) {
       showBanner("error", err.response?.data?.message || "Failed to remove line.");
     } finally {
@@ -258,32 +312,47 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     }
   };
 
-  // ── 7. ACTIONS: VALIDATE ──────────────────────────────────────────────────
+  // ── 7. COMPUTE VOUCHER TOTALS (ACCOUNTING FOR OFFSETS) ────────────────────
+  const computeVoucherTotals = (lines = []) => {
+    let effectiveDebit = 0;
+    let effectiveCredit = 0;
+    for (const l of lines) {
+      const d = Number(l.debit) || 0;
+      const c = Number(l.credit) || 0;
+      effectiveDebit += d;
+      effectiveCredit += c;
+      if (l.offsetAccountCode || l.offsetAccount) {
+        // Offset receives mirror opposite
+        effectiveDebit += c;
+        effectiveCredit += d;
+      }
+    }
+    const diff = Math.abs(effectiveDebit - effectiveCredit);
+    const isBalanced = diff < 0.01 && effectiveDebit > 0 && (lines.length >= 2 || (lines.length === 1 && (lines[0].offsetAccountCode || lines[0].offsetAccount)));
+    return { effectiveDebit, effectiveCredit, diff, isBalanced };
+  };
+
+  const { effectiveDebit, effectiveCredit, diff: balanceDiff, isBalanced: isVoucherBalanced } = computeVoucherTotals(selectedBatch?.lines || []);
+
+  // ── 8. ACTIONS: VALIDATE ──────────────────────────────────────────────────
   const handleValidate = () => {
     if (!selectedBatch) return;
-    const totalDebit = (selectedBatch.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0);
-    const totalCredit = (selectedBatch.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0);
-    const diff = Math.abs(totalDebit - totalCredit);
-
-    if (selectedBatch.lines.length < 2) {
-      showBanner("error", "Validation failed: Double-entry requires at least two lines (Debit and Credit).");
-      return;
-    }
-
-    if (diff < 0.01 && totalDebit > 0) {
+    if (isVoucherBalanced) {
       showBanner(
         "success",
-        `✅ Validation successful: Total Debit (₦${totalDebit.toLocaleString()}) equals Total Credit. Journal is balanced.`
+        `✅ Validation successful: Total Debit (₦${effectiveDebit.toLocaleString()}) equals Total Credit (₦${effectiveCredit.toLocaleString()}). Voucher is balanced.`
       );
+    } else if ((selectedBatch.lines || []).length === 0) {
+      showBanner("error", "❌ Validation error: Journal voucher has no lines.");
     } else {
       showBanner(
         "error",
-        `❌ Validation error: Journal out of balance by ₦${diff.toLocaleString()}. Debit: ₦${totalDebit.toLocaleString()} | Credit: ₦${totalCredit.toLocaleString()}`
+        `❌ Validation error: Voucher is out of balance by ₦${balanceDiff.toLocaleString()}. Debit: ₦${effectiveDebit.toLocaleString()} | Credit: ₦${effectiveCredit.toLocaleString()}`
       );
     }
   };
 
-  // ── 8. ACTIONS: POST TO LEDGER ────────────────────────────────────────────
+  // ── 9. ACTIONS: POST TO LEDGER ────────────────────────────────────────────
   const handlePost = async () => {
     if (!selectedBatch) return;
     setActionLoading(true);
@@ -298,39 +367,53 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     }
   };
 
-  // ── 9. EXCEL EXPORT (True native .xlsx via SheetJS) ───────────────────────
+  // ── 10. EXCEL EXPORT (True .xlsx format via SheetJS) ──────────────────────
   const exportLinesToExcel = () => {
     if (!selectedBatch) return;
 
     const sheetRows = [
-      ["Microsoft Dynamics 365 Finance and Operations - Journal Voucher Lines"],
+      ["Treasury Intelligence - Dynamics 365 Journal Voucher Lines"],
       [`Journal Batch Number: ${selectedBatch.batchId || selectedBatch.voucherNumber}`],
       [`Name: ${selectedBatch.journalType || "GEN"} - Description: ${selectedBatch.description}`],
-      [`Status: ${selectedBatch.status} | Exported: ${new Date().toLocaleDateString("en-NG")}`],
+      [`Company: TI (Treasury Intelligence) | Exported: ${new Date().toLocaleDateString("en-NG")}`],
       [],
-      ["Date", "Voucher", "Account Type", "Account", "Account Name", "Category", "Description", "Debit (NGN)", "Credit (NGN)", "Currency"],
+      [
+        "Date",
+        "Voucher",
+        "Company",
+        "Account Type",
+        "Account",
+        "Account Name",
+        "Description",
+        "Debit (NGN)",
+        "Credit (NGN)",
+        "Offset Company",
+        "Offset Account Type",
+        "Offset Account",
+        "Offset Account Name",
+      ],
     ];
 
-    (selectedBatch.lines || []).forEach((line, idx) => {
+    (selectedBatch.lines || []).forEach((line) => {
       sheetRows.push([
-        new Date(selectedBatch.entryDate).toLocaleDateString("en-NG"),
-        `${selectedBatch.voucherNumber || "VCH"}-${(idx + 1).toString().padStart(2, "0")}`,
-        "Ledger",
+        new Date(line.date || selectedBatch.entryDate).toLocaleDateString("en-NG"),
+        line.voucherLineNumber || selectedBatch.voucherNumber,
+        line.company || "TI",
+        line.accountType || "Ledger",
         line.accountCode,
         line.accountName,
-        line.category,
-        line.description || selectedBatch.description,
+        line.description,
         Number(line.debit) || 0,
         Number(line.credit) || 0,
-        "NGN",
+        line.offsetCompany || "TI",
+        line.offsetAccountType || "Ledger",
+        line.offsetAccountCode || "",
+        line.offsetAccountName || "",
       ]);
     });
 
-    const totalDebit = (selectedBatch.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0);
-    const totalCredit = (selectedBatch.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0);
-
     sheetRows.push([]);
-    sheetRows.push(["TOTALS", "", "", "", "", "", "", totalDebit, totalCredit, "NGN"]);
+    sheetRows.push(["TOTALS", "", "", "", "", "", "", effectiveDebit, effectiveCredit]);
 
     const ws = XLSX.utils.aoa_to_sheet(sheetRows);
     const wb = XLSX.utils.book_new();
@@ -340,8 +423,8 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
   const exportBatchesToExcel = () => {
     const sheetRows = [
-      ["Microsoft Dynamics 365 Finance and Operations - General Journals Register"],
-      [`Exported: ${new Date().toLocaleDateString("en-NG")}`],
+      ["Treasury Intelligence - Dynamics 365 General Journals Register"],
+      [`Company: TI | Exported: ${new Date().toLocaleDateString("en-NG")}`],
       [],
       [
         "Journal Batch Number",
@@ -349,11 +432,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         "Description",
         "Posted",
         "Posted On",
-        "Log",
         "In Use",
-        "In Use By",
-        "Reversing Entry",
-        "Reversing Date",
         "Modified By",
         "Total Debit (NGN)",
       ],
@@ -366,11 +445,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         b.description,
         b.status === "Posted" ? "Yes" : "No",
         b.postedAt ? new Date(b.postedAt).toLocaleDateString("en-NG") : "",
-        b.log ? "Yes" : "No",
         b.inUse ? "Yes" : "No",
-        b.inUseBy || "",
-        b.reversingEntry ? "Yes" : "No",
-        b.reversingDate ? new Date(b.reversingDate).toLocaleDateString("en-NG") : "",
         b.modifiedBy || "Admin",
         b.totalDebit || 0,
       ]);
@@ -382,35 +457,23 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     XLSX.writeFile(wb, `General_Journals_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  // Group accounts for clean selection
-  const accountsByCategory = {
-    Asset: accounts.filter((a) => a.category === "Asset"),
-    Liability: accounts.filter((a) => a.category === "Liability"),
-    Equity: accounts.filter((a) => a.category === "Equity"),
-    Revenue: accounts.filter((a) => a.category === "Revenue"),
-    Expense: accounts.filter((a) => a.category === "Expense"),
-  };
+  // Currently focused line for details panel in Screenshot 2
+  const currentLine = (selectedBatch?.lines || [])[selectedLineIndex] || null;
 
   // Dynamics 365 Theme Palettes
   const d365 = {
-    headerBg: isDarkMode ? "bg-[#1f1f1f] border-[#2d2d2d] text-white" : "bg-[#0078d4] text-white",
+    headerBg: isDarkMode ? "bg-[#1b1d1e] border-[#2d2f30] text-white" : "bg-[#0078d4] text-white",
     ribbonBg: isDarkMode ? "bg-[#252526] border-[#333333] text-slate-200" : "bg-[#f3f4f6] border-[#e5e7eb] text-slate-800",
     ribbonBtnHover: isDarkMode ? "hover:bg-[#333333]" : "hover:bg-white hover:shadow-sm",
     tabActive: isDarkMode ? "border-[#0078d4] text-[#0078d4] font-bold" : "border-[#0078d4] text-[#0078d4] font-bold",
     gridHeader: isDarkMode ? "bg-[#1e1e1e] border-[#2e2e2e] text-slate-400" : "bg-[#f8f9fa] border-[#e9ecef] text-slate-600",
     rowHover: isDarkMode ? "hover:bg-[#2a2d2e]" : "hover:bg-[#f1f5f9]",
-    rowSelected: isDarkMode ? "bg-[#1e3a5f] border-l-4 border-l-[#0078d4]" : "bg-[#e8f0fe] border-l-4 border-l-[#0078d4]",
+    rowSelected: isDarkMode ? "bg-[#1e3a5f] border-l-4 border-l-[#0078d4]" : "bg-[#d0e4ff] border-l-4 border-l-[#0078d4]",
     border: isDarkMode ? "border-[#333333]" : "border-[#e0e0e0]",
     bg: isDarkMode ? "bg-[#181818] text-slate-200" : "bg-white text-slate-900",
-    card: isDarkMode ? "bg-[#202020] border-[#333333]" : "bg-white border-[#e0e0e0]",
     input: isDarkMode ? "bg-[#282828] border-[#3a3a3a] text-white" : "bg-white border-[#d1d5db] text-slate-900",
+    dropdown: isDarkMode ? "bg-[#202020] border-[#3a3a3a] text-white shadow-2xl" : "bg-white border-[#d1d5db] text-slate-900 shadow-xl",
   };
-
-  // Balance calculation for current voucher
-  const currentTotalDebit = (selectedBatch?.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0);
-  const currentTotalCredit = (selectedBatch?.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0);
-  const currentDiff = Math.abs(currentTotalDebit - currentTotalCredit);
-  const isCurrentlyBalanced = currentDiff < 0.01 && currentTotalDebit > 0 && (selectedBatch?.lines || []).length >= 2;
 
   // ═══════════════════════════════════════════════════════════════════════════
   // VIEW 1: GENERAL JOURNALS REGISTER (D365 LedgerJournalTable3)
@@ -419,11 +482,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     return (
       <div className={`flex flex-col min-h-screen ${d365.bg} font-sans select-none animate-in fade-in duration-200`}>
 
-        {/* ── 1. D365 TOP BREADCRUMB HEADER ── */}
+        {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
         <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>
           <div className="flex items-center gap-3">
-            <div className="w-5 h-5 bg-[#107c41] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
-              D
+            <div className="w-5 h-5 bg-[#0078d4] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
+              TI
             </div>
             <span className="font-bold tracking-tight">Finance and Operations</span>
             <span className="opacity-40">|</span>
@@ -436,11 +499,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <span className="px-2.5 py-0.5 rounded font-black text-[11px] bg-white/20 text-white tracking-widest">
-              RS-E
+              TI
             </span>
-            <span className="text-[11px] opacity-80">Red Star Express</span>
+            <span className="text-[11px] opacity-90 font-medium">Treasury Intelligence</span>
           </div>
         </div>
 
@@ -459,7 +522,10 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
             {/* + New (Alt+N) */}
             <button
-              onClick={() => setIsCreatingNew(!isCreatingNew)}
+              onClick={() => {
+                setIsCreatingNew(true);
+                setTimeout(() => nameInputRef.current?.focus(), 50);
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded font-bold transition-all ${d365.ribbonBtnHover}`}
               title="New (Alt+N)"
             >
@@ -480,17 +546,16 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
             <div className={`w-px h-4 mx-1 ${isDarkMode ? "bg-slate-700" : "bg-slate-300"}`} />
 
-            {/* LINES (The key D365 button to open voucher lines!) */}
+            {/* LINES (Opens Voucher Lines View) */}
             <button
               onClick={() => {
                 if (selectedBatch) setView("lines");
                 else showBanner("error", "Please select a journal batch first.");
               }}
               disabled={!selectedBatch}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-black rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all disabled:opacity-40`}
+              className="flex items-center gap-1.5 px-3 py-1 text-xs font-black rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all disabled:opacity-40"
               title="Open Voucher Lines"
             >
-              <Layers size={13} />
               <span>Lines</span>
             </button>
 
@@ -520,8 +585,8 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             {/* Post */}
             <button
               onClick={handlePost}
-              disabled={!selectedBatch || selectedBatch.status === "Posted" || !isCurrentlyBalanced}
-              className={`flex items-center gap-1 px-3 py-1 text-xs font-bold rounded bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed`}
+              disabled={!selectedBatch || selectedBatch.status === "Posted" || !isVoucherBalanced}
+              className="flex items-center gap-1 px-3 py-1 text-xs font-bold rounded bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>Post</span>
               <ChevronDown size={11} className="opacity-80" />
@@ -545,7 +610,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </button>
           </div>
 
-          {/* Quick search input on ribbon */}
+          {/* Quick search input */}
           <div className="relative">
             <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
             <input
@@ -583,7 +648,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
               <ChevronDown size={16} className="opacity-60 cursor-pointer" />
             </h1>
 
-            {/* Filter controls matching screenshot */}
+            {/* Filter controls */}
             <div className="flex items-center gap-4 text-xs">
               <div className="flex items-center gap-2">
                 <span className="opacity-70 font-medium">Show</span>
@@ -610,7 +675,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </div>
           </div>
 
-          {/* D365 Sub-Tabs matching screenshot */}
+          {/* D365 Sub-Tabs */}
           <div className={`flex items-center gap-6 mt-3 border-b text-xs ${d365.border}`}>
             {["List", "General", "Setup", "Blocking", "Financial dimensions", "History"].map((tab) => (
               <button
@@ -628,65 +693,9 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
           </div>
         </div>
 
-        {/* ── 5. INLINE NEW JOURNAL BATCH FORM (Alt+N) ── */}
-        {isCreatingNew && (
-          <div className={`mx-6 mb-3 p-4 rounded-xl border border-dashed border-blue-500/40 bg-blue-500/5 space-y-3`}>
-            <div className="flex justify-between items-center">
-              <p className="text-xs font-bold text-blue-500 uppercase tracking-wider">
-                Create New Journal Batch (D365)
-              </p>
-              <button onClick={() => setIsCreatingNew(false)} className="text-xs text-slate-400 hover:text-white">
-                Cancel
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Name (Journal Type)
-                </label>
-                <select
-                  value={newBatch.name}
-                  onChange={(e) => setNewBatch({ ...newBatch, name: e.target.value })}
-                  className={`w-full p-2 rounded text-xs font-bold border outline-none ${d365.input}`}
-                >
-                  {journalNames.map((jn) => (
-                    <option key={jn.code} value={jn.code}>
-                      {jn.code} — {jn.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Description
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. RSE May 2026 SAL SAPPHIRE / Tech Inflow..."
-                  value={newBatch.description}
-                  onChange={(e) => setNewBatch({ ...newBatch, description: e.target.value })}
-                  className={`w-full p-2 rounded text-xs border outline-none ${d365.input}`}
-                />
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={handleCreateBatch}
-                  disabled={actionLoading || !newBatch.description.trim()}
-                  className="w-full py-2 px-4 rounded text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-sm disabled:opacity-40"
-                >
-                  {actionLoading ? "Creating..." : "Create & Open Lines →"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── 6. D365 GENERAL JOURNALS TABLE (EXACT SCREENSHOT COLUMNS) ── */}
+        {/* ── 5. D365 GENERAL JOURNALS TABLE ── */}
         <div className="flex-1 px-6 pb-6 overflow-x-auto">
-          <div className={`border rounded-lg overflow-hidden ${d365.border}`}>
+          <div className={`border rounded-lg overflow-visible ${d365.border}`}>
             <table className="w-full border-collapse text-xs text-left">
               <thead>
                 <tr className={`border-b text-[11px] font-semibold uppercase tracking-wider ${d365.gridHeader}`}>
@@ -706,13 +715,121 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                 </tr>
               </thead>
               <tbody>
+                {/* ── INLINE NEW BATCH ROW (SCREENSHOT 1 LOOKUP STYLE) ── */}
+                {isCreatingNew && (
+                  <tr className="border-b bg-emerald-500/10">
+                    <td className="px-3 py-2 text-center">
+                      <div className="w-3.5 h-3.5 mx-auto rounded-full border-2 border-emerald-500 bg-emerald-500" />
+                    </td>
+
+                    <td className="px-3 py-2 font-mono text-emerald-500 font-bold italic">
+                      [Auto: TI-002538...]
+                    </td>
+
+                    {/* Name column with typeahead dropdown popup (Screenshot 1) */}
+                    <td className="px-3 py-2 relative">
+                      <div className="relative">
+                        <input
+                          ref={nameInputRef}
+                          type="text"
+                          placeholder="Type code (e.g. bk, cp, sa)..."
+                          value={newBatchName}
+                          onChange={(e) => {
+                            setNewBatchName(e.target.value);
+                            setShowNameDropdown(true);
+                          }}
+                          onFocus={() => setShowNameDropdown(true)}
+                          className={`w-28 p-1 text-xs font-bold font-mono border rounded outline-none ${d365.input}`}
+                        />
+                        {/* Dropdown table matching Screenshot 1 */}
+                        {showNameDropdown && (
+                          <div
+                            className={`absolute left-0 top-full mt-1 w-72 max-h-56 overflow-y-auto border rounded-lg z-50 ${d365.dropdown}`}
+                          >
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="border-b bg-slate-800/40 text-[10px] uppercase font-bold text-slate-400">
+                                  <th className="p-2 font-mono">Name ⌵</th>
+                                  <th className="p-2">Description</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {filteredJournalNames.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={2} className="p-3 text-center text-slate-500">
+                                      Press Enter to use &quot;{newBatchName}&quot;
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  filteredJournalNames.map((jn) => (
+                                    <tr
+                                      key={jn.code}
+                                      onClick={() => handleSelectJournalName(jn)}
+                                      className="border-b last:border-0 hover:bg-blue-600 hover:text-white cursor-pointer transition-colors"
+                                    >
+                                      <td className="p-2 font-mono font-bold">{jn.code}</td>
+                                      <td className="p-2 truncate">{jn.name}</td>
+                                    </tr>
+                                  ))
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Description input */}
+                    <td className="px-3 py-2">
+                      <input
+                        type="text"
+                        placeholder="Voucher narrative / Description..."
+                        value={newBatchDesc}
+                        onChange={(e) => setNewBatchDesc(e.target.value)}
+                        className={`w-full p-1 text-xs border rounded outline-none ${d365.input}`}
+                      />
+                    </td>
+
+                    <td className="px-3 py-2 text-center">
+                      <input type="checkbox" disabled className="rounded pointer-events-none" />
+                    </td>
+                    <td className="px-3 py-2 text-slate-400 text-[11px]">Today</td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
+                    <td className="px-3 py-2 text-slate-400">Admin</td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
+                    <td className="px-3 py-2"></td>
+                    <td className="px-3 py-2 font-bold text-blue-400">Admin</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleCreateBatch}
+                          disabled={actionLoading}
+                          className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold hover:bg-blue-500 transition-all"
+                        >
+                          Create
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsCreatingNew(false)}
+                          className="px-2 py-0.5 rounded border text-slate-400 hover:text-white"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+
+                {/* ── BATCH ROWS ── */}
                 {loading ? (
                   <tr>
                     <td colSpan={13} className="p-8 text-center text-slate-500">
-                      Loading Dynamics 365 journals...
+                      Loading Treasury Intelligence journals...
                     </td>
                   </tr>
-                ) : filteredBatches.length === 0 ? (
+                ) : filteredBatches.length === 0 && !isCreatingNew ? (
                   <tr>
                     <td colSpan={13} className="p-10 text-center text-slate-500">
                       No journal batches found. Click &quot;+ New&quot; in the ribbon to create a journal.
@@ -736,7 +853,6 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                           isSelected ? d365.rowSelected : d365.rowHover
                         }`}
                       >
-                        {/* Radio selection circle */}
                         <td className="px-3 py-2 text-center">
                           <div
                             className={`w-3.5 h-3.5 mx-auto rounded-full border flex items-center justify-center ${
@@ -747,7 +863,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                           </div>
                         </td>
 
-                        {/* Journal batch number (blue link like in D365) */}
+                        {/* Clickable batch number link */}
                         <td className="px-3 py-2 font-mono font-bold text-blue-500 hover:underline">
                           <button
                             type="button"
@@ -762,18 +878,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                           </button>
                         </td>
 
-                        {/* Name (e.g. SAL, CPV, SNFT) */}
                         <td className="px-3 py-2 font-bold">{b.journalType || "GEN"}</td>
-
-                        {/* Description */}
                         <td className="px-3 py-2 max-w-xs truncate">{b.description}</td>
-
-                        {/* Posted checkbox */}
                         <td className="px-3 py-2 text-center">
                           <input type="checkbox" checked={isPosted} readOnly className="rounded pointer-events-none" />
                         </td>
-
-                        {/* Posted on */}
                         <td className="px-3 py-2 text-slate-400">
                           {b.postedAt
                             ? new Date(b.postedAt).toLocaleDateString("en-NG", {
@@ -783,39 +892,20 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                               })
                             : ""}
                         </td>
-
-                        {/* Log */}
                         <td className="px-3 py-2 text-center">
                           <input type="checkbox" checked={Boolean(b.log)} readOnly className="rounded pointer-events-none" />
                         </td>
-
-                        {/* In use */}
                         <td className="px-3 py-2 text-center">
                           <input type="checkbox" checked={Boolean(b.inUse)} readOnly className="rounded pointer-events-none" />
                         </td>
-
-                        {/* In use by */}
                         <td className="px-3 py-2 text-slate-400">{b.inUseBy || ""}</td>
-
-                        {/* Reversing entry */}
                         <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(b.reversingEntry)}
-                            readOnly
-                            className="rounded pointer-events-none"
-                          />
+                          <input type="checkbox" checked={Boolean(b.reversingEntry)} readOnly className="rounded pointer-events-none" />
                         </td>
-
-                        {/* Reversing date */}
                         <td className="px-3 py-2 text-slate-400">
                           {b.reversingDate ? new Date(b.reversingDate).toLocaleDateString("en-NG") : ""}
                         </td>
-
-                        {/* Modified by */}
                         <td className="px-3 py-2 text-slate-400">{b.modifiedBy || "Admin"}</td>
-
-                        {/* Rejected by */}
                         <td className="px-3 py-2 text-slate-400">{b.rejectedBy || ""}</td>
                       </tr>
                     );
@@ -826,17 +916,17 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
           </div>
         </div>
 
-        {/* ── 7. FOOTER STATUS BAR ── */}
+        {/* ── 6. FOOTER BAR ── */}
         <div className={`px-6 py-2 border-t flex justify-between items-center text-xs opacity-60 ${d365.border}`}>
-          <span>{filteredBatches.length} journal batches displayed</span>
-          <span>Double-click any row or click [Lines] in ribbon to open voucher lines</span>
+          <span>{filteredBatches.length} journal batches registered</span>
+          <span>Click [Lines] or double-click row to open voucher lines with offset accounts</span>
         </div>
       </div>
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // VIEW 2: JOURNAL VOUCHER LINES (D365 LedgerJournalTransDaily)
+  // VIEW 2: JOURNAL VOUCHER LINES (D365 LedgerJournalTransDaily WITH OFFSET ACCOUNT)
   // ═══════════════════════════════════════════════════════════════════════════
   const isPosted = selectedBatch?.status === "Posted";
   const voucherLines = selectedBatch?.lines || [];
@@ -844,11 +934,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   return (
     <div className={`flex flex-col min-h-screen ${d365.bg} font-sans select-none animate-in fade-in duration-200`}>
 
-      {/* ── 1. D365 TOP BREADCRUMB HEADER (WITH BATCH NUMBER) ── */}
+      {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
       <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>
         <div className="flex items-center gap-3">
-          <div className="w-5 h-5 bg-[#107c41] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
-            D
+          <div className="w-5 h-5 bg-[#0078d4] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
+            TI
           </div>
           <span className="font-bold tracking-tight">Finance and Operations</span>
           <span className="opacity-40">|</span>
@@ -865,13 +955,13 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
         <div className="flex items-center gap-3">
           <span className="px-2.5 py-0.5 rounded font-black text-[11px] bg-white/20 text-white tracking-widest">
-            RS-E
+            TI
           </span>
-          <span className="text-[11px] opacity-80">Red Star Express</span>
+          <span className="text-[11px] opacity-90 font-medium">Treasury Intelligence</span>
         </div>
       </div>
 
-      {/* ── 2. D365 ACTION PANE (VOUCHER LINES RIBBON) ── */}
+      {/* ── 2. D365 ACTION PANE (VOUCHER LINES RIBBON - SCREENSHOT 2) ── */}
       <div className={`px-3 py-1.5 border-b flex items-center justify-between gap-1 flex-wrap ${d365.ribbonBg}`}>
         <div className="flex items-center gap-1 flex-wrap">
           {/* Back to General journals */}
@@ -896,15 +986,27 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </button>
           )}
 
-          {/* Delete Line */}
+          {/* Post */}
           {!isPosted && (
             <button
-              onClick={() => handleRemoveLine(selectedLineIndex)}
-              disabled={voucherLines.length === 0}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-all disabled:opacity-40 ${d365.ribbonBtnHover}`}
+              onClick={handlePost}
+              disabled={!isVoucherBalanced || actionLoading}
+              className="flex items-center gap-1 px-3 py-1 text-xs font-bold rounded bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Trash2 size={13} className="text-rose-500" />
-              <span>Delete line</span>
+              <span>{actionLoading ? "Posting..." : "Post"}</span>
+              <ChevronDown size={11} className="opacity-80" />
+            </button>
+          )}
+
+          {/* Validate */}
+          {!isPosted && (
+            <button
+              onClick={handleValidate}
+              className={`flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-all ${d365.ribbonBtnHover}`}
+            >
+              <CheckCircle2 size={13} className="text-blue-400" />
+              <span>Validate</span>
+              <ChevronDown size={11} className="opacity-60" />
             </button>
           )}
 
@@ -920,30 +1022,6 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             <span>Open lines in Excel</span>
           </button>
 
-          {/* Validate */}
-          {!isPosted && (
-            <button
-              onClick={handleValidate}
-              className={`flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-all ${d365.ribbonBtnHover}`}
-            >
-              <CheckCircle2 size={13} className="text-blue-400" />
-              <span>Validate</span>
-              <ChevronDown size={11} className="opacity-60" />
-            </button>
-          )}
-
-          {/* Post to Ledger */}
-          {!isPosted && (
-            <button
-              onClick={handlePost}
-              disabled={!isCurrentlyBalanced || actionLoading}
-              className={`flex items-center gap-1 px-3 py-1 text-xs font-bold rounded bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed`}
-            >
-              <span>{actionLoading ? "Posting..." : "Post"}</span>
-              <ChevronDown size={11} className="opacity-80" />
-            </button>
-          )}
-
           {/* Inquiries */}
           <button
             onClick={() => setActiveTab("TrialBalance")}
@@ -954,7 +1032,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
           </button>
         </div>
 
-        {/* Status seal */}
+        {/* Status badge */}
         <span
           className={`px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
             isPosted
@@ -982,133 +1060,204 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         </div>
       )}
 
-      {/* ── 4. BATCH HEADER SUMMARY (FASTTAB) ── */}
-      <div className={`px-6 py-3 border-b ${d365.border}`}>
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-6 flex-wrap text-xs">
-            <div>
-              <span className="opacity-50 uppercase text-[10px] font-bold block">Journal batch number</span>
-              <span className="font-mono font-bold text-sm text-blue-500">
-                {selectedBatch?.batchId || selectedBatch?.voucherNumber}
-              </span>
-            </div>
-            <div>
-              <span className="opacity-50 uppercase text-[10px] font-bold block">Journal Name</span>
-              <span className="font-bold text-sm">{selectedBatch?.journalType}</span>
-            </div>
-            <div>
-              <span className="opacity-50 uppercase text-[10px] font-bold block">Description</span>
-              <span className="font-medium text-sm">{selectedBatch?.description}</span>
-            </div>
-            <div>
-              <span className="opacity-50 uppercase text-[10px] font-bold block">Posting Date</span>
-              <span className="font-medium text-sm text-slate-400">
-                {new Date(selectedBatch?.entryDate).toLocaleDateString("en-NG", {
-                  day: "2-digit",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
+      {/* ── 4. D365 HEADER TITLE (SCREENSHOT 2) ── */}
+      <div className="px-6 pt-3 pb-2">
+        <p className="text-[11px] opacity-60 uppercase tracking-widest font-bold">
+          Journal voucher | {selectedBatch?.batchId || selectedBatch?.voucherNumber} : {selectedBatch?.journalType}
+        </p>
+        <div className="flex items-center justify-between flex-wrap gap-4 mt-0.5">
+          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
+            Standard view
+            <ChevronDown size={16} className="opacity-60 cursor-pointer" />
+          </h1>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="opacity-70 font-medium">Display journal lines</span>
+            <select className={`px-2.5 py-1 rounded text-xs font-bold border outline-none ${d365.input}`}>
+              <option>All</option>
+            </select>
           </div>
         </div>
 
-        {/* ── ACCOUNTING DOUBLE-ENTRY RULE NOTICE ── */}
-        {!isPosted && (
-          <div className="mt-3 p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 text-xs text-blue-400 flex items-start gap-2.5">
-            <BookOpen size={16} className="text-blue-500 shrink-0 mt-0.5" />
-            <div className="leading-relaxed">
-              <span className="font-bold text-blue-300">Accounting Posting Principle: </span>
-              Inflow from tech revenue $\rightarrow$ <strong>DR Bank Account</strong> (Asset increases via Debit) and <strong>CR Revenue Account</strong> (Revenue increases via Credit).
-              Outflow / Expense payment $\rightarrow$ <strong>DR Expense Account</strong> and <strong>CR Bank Account</strong>. Total Debit must equal Total Credit.
-            </div>
-          </div>
-        )}
+        {/* D365 Sub-Tabs matching Screenshot 2 */}
+        <div className={`flex items-center gap-6 mt-3 border-b text-xs ${d365.border}`}>
+          {["List", "General", "Invoice", "Payment", "Payment fee", "Fixed assets", "Remittance", "History"].map((tab) => (
+            <button
+              key={tab}
+              className={`pb-2 transition-all font-semibold ${
+                tab === "List"
+                  ? `${d365.tabActive} border-b-2`
+                  : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* ── 5. VOUCHER LINES GRID TABLE ── */}
-      <div className="flex-1 px-6 py-4 overflow-x-auto space-y-4">
-        <div className={`border rounded-lg overflow-hidden ${d365.border}`}>
+      {/* ── 5. COMMAND BAR ABOVE GRID (SCREENSHOT 2 & 3) ── */}
+      <div className="px-6 py-2 flex items-center justify-between text-xs border-b border-slate-800/40">
+        <div className="flex items-center gap-3">
+          {!isPosted && (
+            <button
+              onClick={() => accountRef.current?.focus()}
+              className="flex items-center gap-1 font-bold text-blue-500 hover:text-blue-400"
+            >
+              <Plus size={14} /> New
+            </button>
+          )}
+          {!isPosted && (
+            <button
+              onClick={() => handleRemoveLine(selectedLineIndex)}
+              disabled={voucherLines.length === 0}
+              className="flex items-center gap-1 text-slate-400 hover:text-rose-400 disabled:opacity-40"
+            >
+              <Trash2 size={13} /> Delete
+            </button>
+          )}
+          <span className="opacity-60">|</span>
+          <span className="cursor-pointer hover:underline opacity-80">Voucher</span>
+          <span className="cursor-pointer hover:underline opacity-80">Financial dimensions ⌵</span>
+          <span className="cursor-pointer hover:underline opacity-80">Sales tax</span>
+          <span className="cursor-pointer hover:underline opacity-80">Functions ⌵</span>
+          <span className="cursor-pointer hover:underline opacity-80">Deferrals</span>
+        </div>
+
+        <div className="text-[11px] opacity-60 font-mono">
+          Total {voucherLines.length} rows
+        </div>
+      </div>
+
+      {/* ── 6. D365 VOUCHER LINES GRID TABLE (SCREENSHOT 2 & 3) ── */}
+      <div className="flex-1 px-6 py-2 overflow-x-auto space-y-4">
+        <div className={`border rounded-lg overflow-visible ${d365.border}`}>
           <table className="w-full border-collapse text-xs text-left">
             <thead>
               <tr className={`border-b text-[11px] font-semibold uppercase tracking-wider ${d365.gridHeader}`}>
-                <th className="w-8 px-3 py-2 text-center"></th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2 font-mono">Voucher</th>
-                <th className="px-3 py-2">Account type</th>
-                <th className="px-3 py-2 font-mono">Account</th>
-                <th className="px-3 py-2">Account Name</th>
-                <th className="px-3 py-2">Normal Balance</th>
-                <th className="px-3 py-2">Description</th>
-                <th className="px-3 py-2 font-mono text-right">Debit (₦)</th>
-                <th className="px-3 py-2 font-mono text-right">Credit (₦)</th>
-                <th className="px-3 py-2">Currency</th>
-                {!isPosted && <th className="px-3 py-2 text-center w-10"></th>}
+                <th className="w-8 px-2 py-2 text-center"></th>
+                <th className="px-2 py-2">Date</th>
+                <th className="px-2 py-2 font-mono">Voucher</th>
+                <th className="px-2 py-2">Company</th>
+                <th className="px-2 py-2">Account type</th>
+                <th className="px-2 py-2 font-mono">Account</th>
+                <th className="px-2 py-2">Description</th>
+                <th className="px-2 py-2 font-mono text-right">Debit (₦)</th>
+                <th className="px-2 py-2 font-mono text-right">Credit (₦)</th>
+                <th className="px-2 py-2">Offset co..</th>
+                <th className="px-2 py-2">Offset account type</th>
+                <th className="px-2 py-2 font-mono">Offset account</th>
+                {!isPosted && <th className="px-2 py-2 text-center w-8"></th>}
               </tr>
             </thead>
             <tbody>
-              {voucherLines.length === 0 ? (
+              {/* Existing voucher lines */}
+              {voucherLines.length === 0 && isPosted ? (
                 <tr>
-                  <td colSpan={isPosted ? 11 : 12} className="p-8 text-center text-slate-500 italic">
-                    No voucher lines entered yet. Use the entry line below to record balanced debits and credits.
+                  <td colSpan={13} className="p-8 text-center text-slate-500 italic">
+                    No lines in this voucher.
                   </td>
                 </tr>
               ) : (
                 voucherLines.map((line, idx) => {
-                  const isLineSelected = selectedLineIndex === idx;
-                  const ns = normalSide(line.category);
+                  const isSelected = selectedLineIndex === idx;
 
                   return (
                     <tr
                       key={idx}
                       onClick={() => setSelectedLineIndex(idx)}
-                      className={`border-b transition-colors ${
-                        isLineSelected ? d365.rowSelected : d365.rowHover
+                      className={`border-b transition-colors cursor-pointer ${
+                        isSelected ? d365.rowSelected : d365.rowHover
                       }`}
                     >
-                      {/* Selection circle */}
-                      <td className="px-3 py-2 text-center">
+                      {/* Selection circle with checkmark (Screenshot 2) */}
+                      <td className="px-2 py-2 text-center">
                         <div
                           className={`w-3.5 h-3.5 mx-auto rounded-full border flex items-center justify-center ${
-                            isLineSelected ? "border-[#0078d4] bg-[#0078d4]" : "border-slate-400"
+                            isSelected ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-400"
                           }`}
                         >
-                          {isLineSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </div>
                       </td>
 
-                      <td className="px-3 py-2 text-slate-400">
-                        {new Date(selectedBatch.entryDate).toLocaleDateString("en-NG")}
+                      {/* Date */}
+                      <td className="px-2 py-2 text-slate-400 whitespace-nowrap">
+                        {new Date(line.date || selectedBatch.entryDate).toLocaleDateString("en-NG")}
                       </td>
-                      <td className="px-3 py-2 font-mono font-bold text-blue-400">
-                        {`${selectedBatch.voucherNumber || "VCH"}-${(idx + 1).toString().padStart(2, "0")}`}
+
+                      {/* Line voucher number */}
+                      <td className="px-2 py-2 font-mono text-blue-400 font-bold whitespace-nowrap">
+                        {line.voucherLineNumber || `${selectedBatch.voucherNumber}-${idx + 1}`}
                       </td>
-                      <td className="px-3 py-2">
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 font-medium">
-                          Ledger
+
+                      {/* Company (TI) */}
+                      <td className="px-2 py-2 font-bold text-slate-300">TI</td>
+
+                      {/* Account type */}
+                      <td className="px-2 py-2">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">
+                          {line.accountType || "Ledger"}
                         </span>
                       </td>
-                      <td className="px-3 py-2 font-mono font-bold">{line.accountCode}</td>
-                      <td className="px-3 py-2 font-medium">{line.accountName}</td>
-                      <td className={`px-3 py-2 text-[10px] font-bold ${ns.color}`}>
-                        <span className="font-mono mr-1 px-1 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px]">
-                          {ns.badge}
+
+                      {/* Account Code & Name */}
+                      <td className="px-2 py-2 font-mono font-bold text-emerald-400">
+                        {line.accountCode}
+                        <span className="block text-[10px] font-sans font-normal text-slate-400 truncate max-w-[120px]">
+                          {line.accountName}
                         </span>
-                        {ns.label}
                       </td>
-                      <td className="px-3 py-2 text-slate-400 max-w-xs truncate">{line.description}</td>
-                      <td className="px-3 py-2 font-mono text-right text-emerald-400 font-bold">
+
+                      {/* Description */}
+                      <td className="px-2 py-2 max-w-xs truncate">{line.description}</td>
+
+                      {/* Debit */}
+                      <td className="px-2 py-2 font-mono text-right text-emerald-400 font-bold">
                         {line.debit > 0 ? `₦${Number(line.debit).toLocaleString()}` : "—"}
                       </td>
-                      <td className="px-3 py-2 font-mono text-right text-amber-400 font-bold">
+
+                      {/* Credit */}
+                      <td className="px-2 py-2 font-mono text-right text-amber-400 font-bold">
                         {line.credit > 0 ? `₦${Number(line.credit).toLocaleString()}` : "—"}
                       </td>
-                      <td className="px-3 py-2 text-slate-400">NGN</td>
+
+                      {/* Offset Company (TI) */}
+                      <td className="px-2 py-2 font-bold text-slate-300">TI</td>
+
+                      {/* Offset Account Type */}
+                      <td className="px-2 py-2">
+                        {line.offsetAccountCode ? (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">
+                            {line.offsetAccountType || "Ledger"}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+
+                      {/* Offset Account Code & Name */}
+                      <td className="px-2 py-2 font-mono font-bold text-amber-400">
+                        {line.offsetAccountCode ? (
+                          <>
+                            {line.offsetAccountCode}
+                            <span className="block text-[10px] font-sans font-normal text-slate-400 truncate max-w-[120px]">
+                              {line.offsetAccountName}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+
                       {!isPosted && (
-                        <td className="px-3 py-2 text-center">
+                        <td className="px-2 py-2 text-center">
                           <button
                             type="button"
-                            onClick={() => handleRemoveLine(idx)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveLine(idx);
+                            }}
                             className="text-slate-500 hover:text-red-400 p-1"
                             title="Delete row"
                           >
@@ -1120,131 +1269,328 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                   );
                 })
               )}
+
+              {/* ── INLINE NEW LINE ROW (D365 OFFSET GRID ENTRY) ── */}
+              {!isPosted && (
+                <tr className="border-b bg-blue-500/5">
+                  <td className="px-2 py-2 text-center">
+                    <div className="w-3.5 h-3.5 mx-auto rounded-full border border-blue-500 bg-blue-500" />
+                  </td>
+
+                  {/* Date */}
+                  <td className="px-2 py-2">
+                    <input
+                      type="date"
+                      value={newLine.date}
+                      onChange={(e) => setNewLine({ ...newLine, date: e.target.value })}
+                      className={`p-1 text-xs rounded border outline-none w-28 ${d365.input}`}
+                    />
+                  </td>
+
+                  {/* Voucher (auto) */}
+                  <td className="px-2 py-2 font-mono text-slate-400 text-[10px]">
+                    [Auto TI-...]
+                  </td>
+
+                  {/* Company */}
+                  <td className="px-2 py-2 font-bold text-blue-400">TI</td>
+
+                  {/* Account type dropdown (Screenshot 3) */}
+                  <td className="px-2 py-2">
+                    <select
+                      value={newLine.accountType}
+                      onChange={(e) => setNewLine({ ...newLine, accountType: e.target.value })}
+                      className={`p-1 text-xs font-bold border rounded outline-none ${d365.input}`}
+                    >
+                      {accountTypes.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+
+                  {/* Account search with Typeahead Lookup */}
+                  <td className="px-2 py-2 relative">
+                    <div className="relative">
+                      <input
+                        ref={accountRef}
+                        type="text"
+                        placeholder="Search code / name (e.g. 140120)..."
+                        value={newLine.accountSearch}
+                        onChange={(e) => {
+                          setNewLine({ ...newLine, accountSearch: e.target.value, account: null });
+                          setShowAccountDropdown(true);
+                        }}
+                        onFocus={() => setShowAccountDropdown(true)}
+                        className={`p-1 text-xs font-mono font-bold border rounded outline-none w-36 ${d365.input}`}
+                      />
+                      {showAccountDropdown && (
+                        <div
+                          className={`absolute left-0 top-full mt-1 w-64 max-h-48 overflow-y-auto border rounded-lg z-50 ${d365.dropdown}`}
+                        >
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b bg-slate-800/40 text-[10px] uppercase font-bold text-slate-400">
+                                <th className="p-1.5">Code</th>
+                                <th className="p-1.5">Account Name</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredPrimaryAccounts.length === 0 ? (
+                                <tr>
+                                  <td colSpan={2} className="p-2 text-center text-slate-500">
+                                    No accounts match &quot;{newLine.accountSearch}&quot;
+                                  </td>
+                                </tr>
+                              ) : (
+                                filteredPrimaryAccounts.map((acc) => (
+                                  <tr
+                                    key={acc._id}
+                                    onClick={() => {
+                                      setNewLine({
+                                        ...newLine,
+                                        account: acc,
+                                        accountSearch: acc.accountCode,
+                                      });
+                                      setShowAccountDropdown(false);
+                                    }}
+                                    className="border-b last:border-0 hover:bg-blue-600 hover:text-white cursor-pointer transition-colors"
+                                  >
+                                    <td className="p-1.5 font-mono font-bold">{acc.accountCode}</td>
+                                    <td className="p-1.5 truncate">
+                                      {acc.accountName} ({acc.category})
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Description */}
+                  <td className="px-2 py-2">
+                    <input
+                      type="text"
+                      placeholder="Line memo..."
+                      value={newLine.description}
+                      onChange={(e) => setNewLine({ ...newLine, description: e.target.value })}
+                      className={`p-1 text-xs border rounded outline-none w-32 ${d365.input}`}
+                    />
+                  </td>
+
+                  {/* Debit */}
+                  <td className="px-2 py-2">
+                    <input
+                      type="number"
+                      placeholder="0.00"
+                      value={newLine.debit}
+                      onChange={(e) => setNewLine({ ...newLine, debit: e.target.value, credit: "" })}
+                      className={`p-1 text-xs font-mono font-bold border rounded outline-none text-right w-24 ${d365.input}`}
+                    />
+                  </td>
+
+                  {/* Credit */}
+                  <td className="px-2 py-2">
+                    <input
+                      type="number"
+                      placeholder="0.00"
+                      value={newLine.credit}
+                      onChange={(e) => setNewLine({ ...newLine, credit: e.target.value, debit: "" })}
+                      className={`p-1 text-xs font-mono font-bold border rounded outline-none text-right w-24 ${d365.input}`}
+                    />
+                  </td>
+
+                  {/* Offset Company */}
+                  <td className="px-2 py-2 font-bold text-blue-400">TI</td>
+
+                  {/* Offset Account Type */}
+                  <td className="px-2 py-2">
+                    <select
+                      value={newLine.offsetAccountType}
+                      onChange={(e) => setNewLine({ ...newLine, offsetAccountType: e.target.value })}
+                      className={`p-1 text-xs font-bold border rounded outline-none ${d365.input}`}
+                    >
+                      {accountTypes.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+
+                  {/* Offset Account with Typeahead Lookup */}
+                  <td className="px-2 py-2 relative">
+                    <div className="relative">
+                      <input
+                        ref={offsetRef}
+                        type="text"
+                        placeholder="Offset code (e.g. 54071)..."
+                        value={newLine.offsetAccountSearch}
+                        onChange={(e) => {
+                          setNewLine({ ...newLine, offsetAccountSearch: e.target.value, offsetAccount: null });
+                          setShowOffsetDropdown(true);
+                        }}
+                        onFocus={() => setShowOffsetDropdown(true)}
+                        className={`p-1 text-xs font-mono font-bold border rounded outline-none w-36 ${d365.input}`}
+                      />
+                      {showOffsetDropdown && (
+                        <div
+                          className={`absolute left-0 top-full mt-1 w-64 max-h-48 overflow-y-auto border rounded-lg z-50 ${d365.dropdown}`}
+                        >
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b bg-slate-800/40 text-[10px] uppercase font-bold text-slate-400">
+                                <th className="p-1.5">Code</th>
+                                <th className="p-1.5">Account Name</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredOffsetAccounts.length === 0 ? (
+                                <tr>
+                                  <td colSpan={2} className="p-2 text-center text-slate-500">
+                                    No accounts match &quot;{newLine.offsetAccountSearch}&quot;
+                                  </td>
+                                </tr>
+                              ) : (
+                                filteredOffsetAccounts.map((acc) => (
+                                  <tr
+                                    key={acc._id}
+                                    onClick={() => {
+                                      setNewLine({
+                                        ...newLine,
+                                        offsetAccount: acc,
+                                        offsetAccountSearch: acc.accountCode,
+                                      });
+                                      setShowOffsetDropdown(false);
+                                    }}
+                                    className="border-b last:border-0 hover:bg-blue-600 hover:text-white cursor-pointer transition-colors"
+                                  >
+                                    <td className="p-1.5 font-mono font-bold">{acc.accountCode}</td>
+                                    <td className="p-1.5 truncate">
+                                      {acc.accountName} ({acc.category})
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Add Line button */}
+                  <td className="px-2 py-2 text-center">
+                    <button
+                      type="button"
+                      onClick={handleAddLine}
+                      disabled={!newLine.account || actionLoading}
+                      className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-all disabled:opacity-40"
+                    >
+                      Add
+                    </button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* ── 6. INLINE LINE ENTRY FORM (D365 Standard Grid Input) ── */}
-        {!isPosted && (
-          <div className={`p-4 rounded-xl border ${d365.border} bg-slate-900/30 space-y-3`}>
-            <div className="flex justify-between items-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-blue-500">
-                + Add Journal Voucher Line
-              </span>
-              {newLineForm.accountId && (
-                <span className="text-[11px] font-bold text-slate-400">
-                  Account:{" "}
-                  <span className="text-blue-400">
-                    {accounts.find((a) => a._id === newLineForm.accountId)?.accountName} (
-                    {accounts.find((a) => a._id === newLineForm.accountId)?.category})
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-              {/* Account Type */}
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Account Type
-                </label>
-                <select
-                  value={newLineForm.accountType}
-                  onChange={(e) => setNewLineForm({ ...newLineForm, accountType: e.target.value })}
-                  className={`w-full p-2 rounded text-xs font-bold border outline-none ${d365.input}`}
-                >
-                  <option value="Ledger">Ledger</option>
-                  <option value="Bank">Bank</option>
-                  <option value="Customer">Customer</option>
-                  <option value="Vendor">Vendor</option>
-                </select>
-              </div>
-
-              {/* Account Selector (Grouped) */}
-              <div className="md:col-span-2">
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Account
-                </label>
-                <select
-                  value={newLineForm.accountId}
-                  onChange={(e) => setNewLineForm({ ...newLineForm, accountId: e.target.value })}
-                  className={`w-full p-2 rounded text-xs font-bold border outline-none ${d365.input}`}
-                >
-                  <option value="">Select Account...</option>
-                  {Object.entries(accountsByCategory).map(([cat, accs]) =>
-                    accs.length > 0 ? (
-                      <optgroup key={cat} label={`── ${cat.toUpperCase()} ──`}>
-                        {accs.map((acc) => (
-                          <option key={acc._id} value={acc._id}>
-                            {acc.accountCode} · {acc.accountName}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null
-                  )}
-                </select>
-              </div>
-
-              {/* Debit (₦) */}
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Debit (₦)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="0.00"
-                  value={newLineForm.debit}
-                  onChange={(e) => setNewLineForm({ ...newLineForm, debit: e.target.value, credit: "" })}
-                  className={`w-full p-2 rounded text-xs font-mono font-bold border outline-none ${d365.input}`}
-                />
-              </div>
-
-              {/* Credit (₦) */}
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                  Credit (₦)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="0.00"
-                  value={newLineForm.credit}
-                  onChange={(e) => setNewLineForm({ ...newLineForm, credit: e.target.value, debit: "" })}
-                  className={`w-full p-2 rounded text-xs font-mono font-bold border outline-none ${d365.input}`}
-                />
-              </div>
-
-              {/* Add Button */}
-              <div>
-                <button
-                  type="button"
-                  onClick={handleAddLine}
-                  disabled={!newLineForm.accountId || actionLoading}
-                  className="w-full py-2 px-4 rounded text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-sm disabled:opacity-40"
-                >
-                  + Add Line
-                </button>
-              </div>
-            </div>
-
-            {/* Memo description input */}
-            <div>
+        {/* ── 7. D365 BOTTOM DETAILS PANEL (MATCHING SCREENSHOT 2) ── */}
+        <div className={`p-4 border rounded-lg ${d365.border} bg-slate-900/30 space-y-3`}>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+            {/* Account Name */}
+            <div className="md:col-span-2">
               <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
-                Line Description / Memo (Optional)
+                Account name
               </label>
               <input
                 type="text"
-                placeholder="Line narrative..."
-                value={newLineForm.description}
-                onChange={(e) => setNewLineForm({ ...newLineForm, description: e.target.value })}
-                className={`w-full p-2 rounded text-xs border outline-none ${d365.input}`}
+                readOnly
+                value={
+                  newLine.account
+                    ? `${newLine.account.accountName} (${newLine.account.category})`
+                    : currentLine
+                    ? `${currentLine.accountName} (${currentLine.category})`
+                    : ""
+                }
+                placeholder="No account selected"
+                className={`w-full p-1.5 rounded text-xs border outline-none font-medium opacity-80 ${d365.input}`}
+              />
+            </div>
+
+            {/* Offset Account Name */}
+            <div className="md:col-span-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
+                Offset account name
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={
+                  newLine.offsetAccount
+                    ? `${newLine.offsetAccount.accountName} (${newLine.offsetAccount.category})`
+                    : currentLine && currentLine.offsetAccountName
+                    ? `${currentLine.offsetAccountName} (${currentLine.offsetCategory})`
+                    : ""
+                }
+                placeholder="No offset account selected"
+                className={`w-full p-1.5 rounded text-xs border outline-none font-medium opacity-80 ${d365.input}`}
+              />
+            </div>
+
+            {/* Due date */}
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 block mb-1">
+                Due date
+              </label>
+              <input
+                type="date"
+                readOnly
+                value={new Date().toISOString().slice(0, 10)}
+                className={`w-full p-1.5 rounded text-xs border outline-none opacity-80 ${d365.input}`}
               />
             </div>
           </div>
-        )}
 
-        {/* ── 7. IMMUTABLE SEAL NOTICE FOR POSTED VOUCHERS ── */}
+          {/* D365 Balance Grid (VOUCHER vs JOURNAL) */}
+          <div className="pt-2 flex items-center justify-between flex-wrap gap-4 border-t border-slate-800/40">
+            <div className="flex items-center gap-4 text-xs font-mono">
+              <div className="border border-slate-700/60 rounded px-3 py-1.5 bg-slate-950/60">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Voucher</span>
+                <span className="font-bold">
+                  DEBIT: <span className="text-emerald-400">₦{effectiveDebit.toLocaleString()}</span> | CREDIT: <span className="text-amber-400">₦{effectiveCredit.toLocaleString()}</span> | BALANCE: <span className={balanceDiff > 0 ? "text-rose-400" : "text-slate-400"}>₦{balanceDiff.toLocaleString()}</span>
+                </span>
+              </div>
+
+              <div className="border border-slate-700/60 rounded px-3 py-1.5 bg-slate-950/60">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Journal Total</span>
+                <span className="font-bold">
+                  DEBIT: <span className="text-emerald-400">₦{effectiveDebit.toLocaleString()}</span> | CREDIT: <span className="text-amber-400">₦{effectiveCredit.toLocaleString()}</span> | BALANCE: <span className={balanceDiff > 0 ? "text-rose-400" : "text-slate-400"}>₦{balanceDiff.toLocaleString()}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] opacity-60 font-medium">Budget check results: Budget check not performed</span>
+              {isVoucherBalanced ? (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black uppercase tracking-wider">
+                  <CheckCircle2 size={14} /> Balanced
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-black uppercase tracking-wider">
+                  <AlertCircle size={14} /> Out of balance
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ── 8. IMMUTABLE SEAL NOTICE FOR POSTED VOUCHERS ── */}
         {isPosted && (
           <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-emerald-400 text-xs flex items-center gap-3">
             <Lock size={18} />
@@ -1257,37 +1603,6 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </div>
           </div>
         )}
-      </div>
-
-      {/* ── 8. D365 VOUCHER BALANCE FOOTER STRIP ── */}
-      <div className={`px-6 py-3 border-t flex items-center justify-between flex-wrap gap-4 ${d365.border} bg-slate-900/60`}>
-        <div className="flex items-center gap-8 text-xs font-mono font-bold flex-wrap">
-          <span>
-            Total debit: <span className="text-emerald-400">₦{currentTotalDebit.toLocaleString()}</span>
-          </span>
-          <span>
-            Total credit: <span className="text-amber-400">₦{currentTotalCredit.toLocaleString()}</span>
-          </span>
-          <span className={currentDiff > 0 ? "text-rose-400" : "text-slate-400"}>
-            Balance: ₦{currentDiff.toLocaleString()}
-          </span>
-        </div>
-
-        <div>
-          {isCurrentlyBalanced ? (
-            <span className="flex items-center gap-2 px-3 py-1.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black uppercase tracking-wider">
-              <CheckCircle2 size={15} /> Balanced
-            </span>
-          ) : currentTotalDebit === 0 && currentTotalCredit === 0 ? (
-            <span className="px-3 py-1.5 rounded bg-slate-500/10 border border-slate-500/20 text-slate-400 text-xs font-bold uppercase tracking-wider">
-              No lines
-            </span>
-          ) : (
-            <span className="flex items-center gap-2 px-3 py-1.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-black uppercase tracking-wider">
-              <AlertCircle size={15} /> Out of balance
-            </span>
-          )}
-        </div>
       </div>
     </div>
   );

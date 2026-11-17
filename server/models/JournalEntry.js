@@ -1,6 +1,23 @@
 import mongoose from 'mongoose';
 
 const journalLineSchema = new mongoose.Schema({
+  date: {
+    type: Date,
+    default: Date.now,
+  },
+  voucherLineNumber: {
+    type: String,
+    default: '',
+  },
+  company: {
+    type: String,
+    default: 'TI',
+  },
+  accountType: {
+    type: String,
+    enum: ['Ledger', 'Customer', 'Vendor', 'Project', 'Fixed assets', 'Bank', 'Petty cash'],
+    default: 'Ledger',
+  },
   account: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Account',
@@ -16,8 +33,8 @@ const journalLineSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: ['Asset', 'Liability', 'Equity', 'Revenue', 'Expense'],
-    required: true,
+    enum: ['Asset', 'Liability', 'Equity', 'Revenue', 'Expense', 'Other'],
+    default: 'Asset',
   },
   description: {
     type: String,
@@ -32,6 +49,31 @@ const journalLineSchema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: 0,
+  },
+  offsetCompany: {
+    type: String,
+    default: 'TI',
+  },
+  offsetAccountType: {
+    type: String,
+    enum: ['Ledger', 'Customer', 'Vendor', 'Project', 'Fixed assets', 'Bank', 'Petty cash'],
+    default: 'Ledger',
+  },
+  offsetAccount: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Account',
+  },
+  offsetAccountCode: {
+    type: String,
+    default: '',
+  },
+  offsetAccountName: {
+    type: String,
+    default: '',
+  },
+  offsetCategory: {
+    type: String,
+    default: '',
   },
 });
 

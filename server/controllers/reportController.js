@@ -52,34 +52,47 @@ export const getProfitAndLoss = async (req, res) => {
     let totalRevenue = 0;
     let totalExpense = 0;
 
-    // Aggregate from posted voucher lines
+    const processMovement = (code, name, category, debit, credit) => {
+      const netCredit = credit - debit;
+      const netDebit = debit - credit;
+
+      if (category === 'Revenue' || (code && code.startsWith('4'))) {
+        if (!revenueMap[code]) {
+          revenueMap[code] = {
+            code,
+            name: name || code,
+            category: 'Revenue',
+            total: 0,
+          };
+        }
+        revenueMap[code].total += netCredit;
+        totalRevenue += netCredit;
+      } else if (category === 'Expense' || (code && code.startsWith('5'))) {
+        if (!expenseMap[code]) {
+          expenseMap[code] = {
+            code,
+            name: name || code,
+            category: 'Expense',
+            total: 0,
+          };
+        }
+        expenseMap[code].total += netDebit;
+        totalExpense += netDebit;
+      }
+    };
+
+    // Aggregate from posted voucher lines (both primary and offset)
     for (const entry of postedEntries) {
       for (const line of entry.lines) {
-        const netCredit = (Number(line.credit) || 0) - (Number(line.debit) || 0);
-        const netDebit = (Number(line.debit) || 0) - (Number(line.credit) || 0);
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
 
-        if (line.category === 'Revenue' || line.accountCode.startsWith('4')) {
-          if (!revenueMap[line.accountCode]) {
-            revenueMap[line.accountCode] = {
-              code: line.accountCode,
-              name: line.accountName,
-              category: 'Revenue',
-              total: 0,
-            };
-          }
-          revenueMap[line.accountCode].total += netCredit;
-          totalRevenue += netCredit;
-        } else if (line.category === 'Expense' || line.accountCode.startsWith('5')) {
-          if (!expenseMap[line.accountCode]) {
-            expenseMap[line.accountCode] = {
-              code: line.accountCode,
-              name: line.accountName,
-              category: 'Expense',
-              total: 0,
-            };
-          }
-          expenseMap[line.accountCode].total += netDebit;
-          totalExpense += netDebit;
+        // 1. Primary side
+        processMovement(line.accountCode, line.accountName, line.category, d, c);
+
+        // 2. Offset side (opposite amount)
+        if (line.offsetAccountCode) {
+          processMovement(line.offsetAccountCode, line.offsetAccountName, line.offsetCategory, c, d);
         }
       }
     }
@@ -130,14 +143,25 @@ export const getTrialBalance = async (req, res) => {
     });
 
     const movements = {};
+    const addMovement = (code, d, c) => {
+      if (!movements[code]) {
+        movements[code] = { debit: 0, credit: 0 };
+      }
+      movements[code].debit += d;
+      movements[code].credit += c;
+    };
+
     for (const entry of postedEntries) {
       for (const line of entry.lines) {
-        const code = line.accountCode;
-        if (!movements[code]) {
-          movements[code] = { debit: 0, credit: 0 };
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
+        if (line.accountCode) {
+          addMovement(line.accountCode, d, c);
         }
-        movements[code].debit += Number(line.debit) || 0;
-        movements[code].credit += Number(line.credit) || 0;
+        if (line.offsetAccountCode) {
+          // Offset receives opposite
+          addMovement(line.offsetAccountCode, c, d);
+        }
       }
     }
 
@@ -213,11 +237,16 @@ export const getAccountStatement = async (req, res) => {
       return res.status(404).json({ message: "Account not found." });
     }
 
-    // Find all posted journal entries containing this account
+    // Find all posted journal entries containing this account as primary or offset
     const entries = await JournalEntry.find({
       user: userId,
       status: 'Posted',
-      'lines.account': account._id,
+      $or: [
+        { 'lines.account': account._id },
+        { 'lines.offsetAccount': account._id },
+        { 'lines.accountCode': account.accountCode },
+        { 'lines.offsetAccountCode': account.accountCode },
+      ],
     }).sort({ entryDate: 1 });
 
     let runningBalance = 0;
@@ -225,7 +254,10 @@ export const getAccountStatement = async (req, res) => {
 
     for (const entry of entries) {
       for (const line of entry.lines) {
-        if (line.account.toString() === account._id.toString()) {
+        const isPrimary = (line.account && line.account.toString() === account._id.toString()) || line.accountCode === account.accountCode;
+        const isOffset = (line.offsetAccount && line.offsetAccount.toString() === account._id.toString()) || line.offsetAccountCode === account.accountCode;
+
+        if (isPrimary) {
           const debit = Number(line.debit) || 0;
           const credit = Number(line.credit) || 0;
 
@@ -236,11 +268,32 @@ export const getAccountStatement = async (req, res) => {
           }
 
           statementLines.push({
-            voucherNumber: entry.voucherNumber,
+            voucherNumber: line.voucherLineNumber || entry.voucherNumber,
             batchId: entry.batchId,
             journalType: entry.journalType,
-            date: entry.entryDate,
+            date: line.date || entry.entryDate,
             description: line.description || entry.description,
+            debit,
+            credit,
+            runningBalance,
+          });
+        } else if (isOffset) {
+          // Mirror opposite
+          const debit = Number(line.credit) || 0;
+          const credit = Number(line.debit) || 0;
+
+          if (['Asset', 'Expense'].includes(account.category)) {
+            runningBalance += (debit - credit);
+          } else {
+            runningBalance += (credit - debit);
+          }
+
+          statementLines.push({
+            voucherNumber: line.voucherLineNumber || entry.voucherNumber,
+            batchId: entry.batchId,
+            journalType: entry.journalType,
+            date: line.date || entry.entryDate,
+            description: `[Offset] ${line.description || entry.description}`,
             debit,
             credit,
             runningBalance,
@@ -298,7 +351,7 @@ export const getOverviewData = async (req, res) => {
       const bal = Number(acc.balance) || 0;
       if (acc.category === 'Asset') {
         totalAssets += bal;
-        // Liquid = only bank/cash accounts (1xxxxx)
+        // Liquid = only bank/cash accounts (14xxxx, 10xxxx, 11xxxx)
         if (acc.accountCode.startsWith('14') || acc.accountCode.startsWith('10') || acc.accountCode.startsWith('11')) {
           liquidCapital += bal;
         }
@@ -320,12 +373,22 @@ export const getOverviewData = async (req, res) => {
 
     for (const entry of monthlyEntries) {
       for (const line of entry.lines) {
+        // Primary side
         const credit = Number(line.credit) || 0;
         const debit  = Number(line.debit)  || 0;
         if (line.category === 'Revenue' || line.accountCode?.startsWith('4')) {
           monthlyRevenue += (credit - debit);
         } else if (line.category === 'Expense' || line.accountCode?.startsWith('5')) {
           monthlyExpense += (debit - credit);
+        }
+
+        // Offset side
+        if (line.offsetAccountCode) {
+          if (line.offsetCategory === 'Revenue' || line.offsetAccountCode.startsWith('4')) {
+            monthlyRevenue += (debit - credit); // mirror opposite
+          } else if (line.offsetCategory === 'Expense' || line.offsetAccountCode.startsWith('5')) {
+            monthlyExpense += (credit - debit); // mirror opposite
+          }
         }
       }
     }
@@ -335,25 +398,26 @@ export const getOverviewData = async (req, res) => {
     const recentEntries = await JournalEntry.find({ user: userId, status: 'Posted' })
       .sort({ postedAt: -1 })
       .limit(7)
-      .select('voucherNumber journalType description entryDate totalDebit postedAt lines');
+      .select('voucherNumber batchId journalType description entryDate totalDebit postedAt lines');
 
     const recentTransactions = recentEntries.map(e => {
-      // Summarise the entry as a single readable line:
-      // Show the first line that has a debit (money out) or credit (money in) to give context
-      const summary = e.lines[0] ? {
-        accountName: e.lines[0].accountName,
-        accountCode: e.lines[0].accountCode,
-        category:    e.lines[0].category,
-        debit:  Number(e.lines[0].debit)  || 0,
-        credit: Number(e.lines[0].credit) || 0,
+      const firstLine = e.lines[0];
+      const summary = firstLine ? {
+        accountName: firstLine.accountName,
+        accountCode: firstLine.accountCode,
+        category: firstLine.category,
+        debit: Number(firstLine.debit) || 0,
+        credit: Number(firstLine.credit) || 0,
+        offsetAccountCode: firstLine.offsetAccountCode,
+        offsetAccountName: firstLine.offsetAccountName,
       } : null;
 
       return {
-        voucherNumber: e.voucherNumber,
-        journalType:   e.journalType,
-        description:   e.description,
-        date:          e.entryDate,
-        amount:        e.totalDebit,
+        voucherNumber: e.batchId || e.voucherNumber,
+        journalType: e.journalType,
+        description: e.description,
+        date: e.entryDate,
+        amount: e.totalDebit,
         summary,
       };
     });
@@ -366,9 +430,9 @@ export const getOverviewData = async (req, res) => {
       monthly: {
         month,
         year,
-        revenue:     monthlyRevenue,
-        expense:     monthlyExpense,
-        net:         monthlyNet,
+        revenue: monthlyRevenue,
+        expense: monthlyExpense,
+        net: monthlyNet,
         isProfitable: monthlyNet >= 0,
         margin: monthlyRevenue > 0
           ? ((monthlyNet / monthlyRevenue) * 100).toFixed(1)

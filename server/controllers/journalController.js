@@ -2,13 +2,80 @@ import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import User from '../models/User.js';
 
+// Helper to apply balance impact according to standard accounting rules
+const applyBalanceImpact = (account, debit, credit) => {
+  switch (account.category) {
+    case 'Asset': // Debits increase Assets (e.g. cash received), Credits decrease
+      account.balance = (account.balance || 0) + (debit - credit);
+      break;
+    case 'Liability': // Credits increase Liabilities, Debits decrease
+      account.balance = (account.balance || 0) + (credit - debit);
+      break;
+    case 'Equity': // Credits increase Equity, Debits decrease
+      account.balance = (account.balance || 0) + (credit - debit);
+      break;
+    case 'Revenue': // Credits increase Revenue, Debits decrease
+      account.balance = (account.balance || 0) + (credit - debit);
+      break;
+    case 'Expense': // Debits increase Expense, Credits decrease
+      account.balance = (account.balance || 0) + (debit - credit);
+      break;
+    default:
+      account.balance = (account.balance || 0) + (debit - credit);
+  }
+};
+
+// Helper to format line object
+const formatLineObject = (line) => {
+  const debit = parseFloat(line.debit) || 0;
+  const credit = parseFloat(line.credit) || 0;
+  return {
+    date: line.date ? new Date(line.date) : new Date(),
+    voucherLineNumber: line.voucherLineNumber || '',
+    company: line.company || 'TI',
+    accountType: line.accountType || 'Ledger',
+    account: line.accountId || line.account,
+    accountCode: line.accountCode,
+    accountName: line.accountName,
+    category: line.category || 'Asset',
+    description: line.description || '',
+    debit,
+    credit,
+    offsetCompany: line.offsetCompany || 'TI',
+    offsetAccountType: line.offsetAccountType || 'Ledger',
+    offsetAccount: line.offsetAccountId || line.offsetAccount || null,
+    offsetAccountCode: line.offsetAccountCode || '',
+    offsetAccountName: line.offsetAccountName || '',
+    offsetCategory: line.offsetCategory || '',
+  };
+};
+
+// Calculate effective totals accounting for offset side
+export const computeEffectiveTotals = (lines) => {
+  let effectiveDebit = 0;
+  let effectiveCredit = 0;
+  for (const line of lines) {
+    const d = Number(line.debit) || 0;
+    const c = Number(line.credit) || 0;
+    effectiveDebit += d;
+    effectiveCredit += c;
+    if (line.offsetAccountCode || line.offsetAccount) {
+      // Offset gets opposite side
+      effectiveDebit += c;
+      effectiveCredit += d;
+    }
+  }
+  return { effectiveDebit, effectiveCredit, diff: Math.abs(effectiveDebit - effectiveCredit) };
+};
+
 // Get all journal entries / batches for current user
 export const getJournalEntries = async (req, res) => {
   try {
     const userId = req.user._id;
     const entries = await JournalEntry.find({ user: userId })
       .sort({ createdAt: -1 })
-      .populate('lines.account', 'accountName accountCode category');
+      .populate('lines.account', 'accountName accountCode category')
+      .populate('lines.offsetAccount', 'accountName accountCode category');
 
     res.status(200).json(entries);
   } catch (error) {
@@ -22,7 +89,8 @@ export const getJournalEntryById = async (req, res) => {
   try {
     const userId = req.user._id;
     const entry = await JournalEntry.findOne({ _id: req.params.id, user: userId })
-      .populate('lines.account', 'accountName accountCode category balance');
+      .populate('lines.account', 'accountName accountCode category balance')
+      .populate('lines.offsetAccount', 'accountName accountCode category balance');
 
     if (!entry) {
       return res.status(404).json({ message: "Journal voucher not found." });
@@ -42,8 +110,8 @@ export const createJournalEntry = async (req, res) => {
 
     const count = await JournalEntry.countDocuments({ user: userId });
     const nextSeq = (count + 1).toString().padStart(7, '0');
-    const voucherNumber = `VCH-${nextSeq}`;
-    const batchId = userBatchId || `RS-E-${nextSeq}`;
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = userBatchId || `TI-${nextSeq}`;
 
     let totalDebit = 0;
     let totalCredit = 0;
@@ -51,20 +119,10 @@ export const createJournalEntry = async (req, res) => {
     const formattedLines = [];
     if (Array.isArray(lines)) {
       for (const line of lines) {
-        const debit = parseFloat(line.debit) || 0;
-        const credit = parseFloat(line.credit) || 0;
-        totalDebit += debit;
-        totalCredit += credit;
-
-        formattedLines.push({
-          account: line.accountId || line.account,
-          accountCode: line.accountCode,
-          accountName: line.accountName,
-          category: line.category,
-          description: line.description || '',
-          debit,
-          credit,
-        });
+        const fmt = formatLineObject(line);
+        totalDebit += fmt.debit;
+        totalCredit += fmt.credit;
+        formattedLines.push(fmt);
       }
     }
 
@@ -106,9 +164,9 @@ export const updateJournalEntry = async (req, res) => {
       return res.status(400).json({ message: "Posted vouchers are immutable and cannot be edited." });
     }
 
-    const { journalType, description, entryDate, fiscalPeriod, fiscalYear, lines } = req.body;
+    const { journalType, description, entryDate, fiscalPeriod, fiscalYear, lines, name } = req.body;
 
-    if (journalType) entry.journalType = journalType;
+    if (name || journalType) entry.journalType = name || journalType;
     if (description !== undefined) entry.description = description;
     if (entryDate) entry.entryDate = new Date(entryDate);
     if (fiscalPeriod) entry.fiscalPeriod = fiscalPeriod;
@@ -118,19 +176,10 @@ export const updateJournalEntry = async (req, res) => {
       let totalDebit = 0;
       let totalCredit = 0;
       const formattedLines = lines.map((line) => {
-        const debit = parseFloat(line.debit) || 0;
-        const credit = parseFloat(line.credit) || 0;
-        totalDebit += debit;
-        totalCredit += credit;
-        return {
-          account: line.accountId || line.account,
-          accountCode: line.accountCode,
-          accountName: line.accountName,
-          category: line.category,
-          description: line.description || '',
-          debit,
-          credit,
-        };
+        const fmt = formatLineObject(line);
+        totalDebit += fmt.debit;
+        totalCredit += fmt.credit;
+        return fmt;
       });
 
       entry.lines = formattedLines;
@@ -141,7 +190,7 @@ export const updateJournalEntry = async (req, res) => {
     await entry.save();
     res.status(200).json(entry);
   } catch (error) {
-    console.error("Update Journal Error:", error.message);
+    console.error("Update Voucher Error:", error.message);
     res.status(500).json({ message: "Failed to update voucher." });
   }
 };
@@ -167,7 +216,7 @@ export const deleteJournalEntry = async (req, res) => {
   }
 };
 
-// POST TO GENERAL LEDGER (Dynamics 365 Engine)
+// POST TO GENERAL LEDGER (Dynamics 365 Engine with Offset Account Support)
 export const postJournalEntry = async (req, res) => {
   try {
     const userId = req.user._id;
@@ -181,56 +230,61 @@ export const postJournalEntry = async (req, res) => {
       return res.status(400).json({ message: "Voucher is already posted to the General Ledger." });
     }
 
-    if (!entry.lines || entry.lines.length < 2) {
-      return res.status(400).json({ message: "Double-entry rules require at least two lines (Debit and Credit)." });
+    if (!entry.lines || entry.lines.length === 0) {
+      return res.status(400).json({ message: "Cannot post an empty voucher. Please enter journal lines." });
     }
 
-    // Mathematical balance check: Total Debit must equal Total Credit
-    const diff = Math.abs(entry.totalDebit - entry.totalCredit);
-    if (diff > 0.01) {
+    // Check if voucher has enough entries:
+    // A single line is valid IF it has an offset account; otherwise, at least 2 lines are required.
+    const hasEnoughEntries = entry.lines.length >= 2 || (entry.lines.length === 1 && (entry.lines[0].offsetAccount || entry.lines[0].offsetAccountCode));
+    if (!hasEnoughEntries) {
       return res.status(400).json({
-        message: `Voucher is out of balance by ₦${diff.toFixed(2)}. Debits (₦${entry.totalDebit}) must equal Credits (₦${entry.totalCredit}).`,
+        message: "Double-entry rules require at least two lines, or a line with a designated Offset Account.",
       });
     }
 
-    // Check System Lock or Fiscal Restrictions
+    // Compute effective totals (accounting for both primary and offset accounts)
+    const { effectiveDebit, effectiveCredit, diff } = computeEffectiveTotals(entry.lines);
+
+    if (diff > 0.01 || effectiveDebit === 0) {
+      return res.status(400).json({
+        message: `Voucher is out of balance by ₦${diff.toFixed(2)}. Total Debits (₦${effectiveDebit.toLocaleString()}) must equal Total Credits (₦${effectiveCredit.toLocaleString()}).`,
+      });
+    }
+
+    // Check System Lock
     const user = await User.findById(userId);
     if (user?.nodeConfiguration?.systemLock) {
       return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
     }
 
-    // Apply double-entry posting rules to each account balance
+    // Apply balance impact for all lines and offset accounts
     for (const line of entry.lines) {
+      // 1. Primary Account Impact
       const account = await Account.findOne({ _id: line.account, user: userId });
       if (!account) {
         return res.status(404).json({ message: `Account code ${line.accountCode} not found in Chart of Accounts.` });
       }
-
       const debit = Number(line.debit) || 0;
       const credit = Number(line.credit) || 0;
-
-      // Dynamics 365 Standard Balance Impact
-      switch (account.category) {
-        case 'Asset': // Debits increase Assets (e.g. cash received), Credits decrease
-          account.balance = (account.balance || 0) + (debit - credit);
-          break;
-        case 'Liability': // Credits increase Liabilities (e.g. debt incurred), Debits decrease
-          account.balance = (account.balance || 0) + (credit - debit);
-          break;
-        case 'Equity': // Credits increase Equity, Debits decrease
-          account.balance = (account.balance || 0) + (credit - debit);
-          break;
-        case 'Revenue': // Credits increase Revenue (Income earned), Debits decrease
-          account.balance = (account.balance || 0) + (credit - debit);
-          break;
-        case 'Expense': // Debits increase Expense (Money spent), Credits decrease
-          account.balance = (account.balance || 0) + (debit - credit);
-          break;
-        default:
-          account.balance = (account.balance || 0) + (debit - credit);
-      }
-
+      applyBalanceImpact(account, debit, credit);
       await account.save();
+
+      // 2. Offset Account Impact (if configured)
+      if (line.offsetAccount || line.offsetAccountCode) {
+        const offsetAccQuery = line.offsetAccount
+          ? { _id: line.offsetAccount, user: userId }
+          : { accountCode: line.offsetAccountCode, user: userId };
+
+        const offsetAccount = await Account.findOne(offsetAccQuery);
+        if (offsetAccount) {
+          // Offset receives the mirror opposite: if primary has debit, offset has credit; and vice versa
+          const offsetDebit = credit;
+          const offsetCredit = debit;
+          applyBalanceImpact(offsetAccount, offsetDebit, offsetCredit);
+          await offsetAccount.save();
+        }
+      }
     }
 
     // Mark as posted and seal the record
