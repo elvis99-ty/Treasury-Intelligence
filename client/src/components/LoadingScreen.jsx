@@ -9,8 +9,8 @@ const LoadingScreen = ({
   return (
     <div
       className={`${
-        fullScreen ? 'fixed inset-0 min-h-screen' : 'w-full h-full min-h-[400px]'
-      } bg-slate-950 z-50 flex flex-col items-center justify-center p-6 text-center select-none overflow-hidden animate-in fade-in duration-300`}
+        fullScreen ? 'fixed inset-0 min-h-screen z-[9999]' : 'w-full h-full min-h-[400px] z-20'
+      } bg-slate-950 flex flex-col items-center justify-center p-6 text-center select-none overflow-hidden animate-in fade-in duration-300`}
     >
       {/* Background Radial Glow */}
       <div className="absolute w-96 h-96 bg-blue-600/15 rounded-full blur-[100px] pointer-events-none animate-pulse" />

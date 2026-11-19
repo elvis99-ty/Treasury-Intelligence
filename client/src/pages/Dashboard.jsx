@@ -22,6 +22,7 @@ const Dashboard = () => {
   const [balancesHidden, setBalancesHidden] = useState(false);
   const [overviewData, setOverviewData] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
     const syncDashboardData = async () => {
@@ -81,9 +82,21 @@ const Dashboard = () => {
   }, [activeTab]);
 
   const handleLogout = () => {
-    localStorage.removeItem("userInfo");
-    window.location.href = "/";
+    setIsLoggingOut(true);
+    setTimeout(() => {
+      localStorage.removeItem("userInfo");
+      window.location.href = "/";
+    }, 1000);
   };
+
+  if (isLoggingOut) {
+    return (
+      <LoadingScreen
+        message="Terminating Security Session..."
+        submessage="Sealing cryptographic session tokens and clearing local cache..."
+      />
+    );
+  }
 
   // Synchronizing View
   if (loading) {

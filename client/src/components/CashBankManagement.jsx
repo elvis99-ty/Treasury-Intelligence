@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
+import LoadingScreen from './LoadingScreen';
 import { 
   Landmark, ArrowRightLeft, Plus, Download, RefreshCw, 
   Search, Eye, EyeOff, CheckCircle2, AlertTriangle, 
@@ -11,6 +12,7 @@ import {
 const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubTab, setSelectedSubTab] = useState('accounts'); // 'accounts' | 'transactions' | 'transfers'
   
@@ -38,8 +40,14 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [newBankMessage, setNewBankMessage] = useState(null);
 
   // Fetch all accounts
-  const fetchAccounts = async () => {
+  const fetchAccounts = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoading({
+        message: 'Synchronizing Cash & Bank Vaults...',
+        submessage: 'Connecting to live ledger nodes and pulling real-time liquid balances...',
+      });
+    }
     try {
       const res = await API.get('/reports/accounts');
       setAccounts(res.data || []);
@@ -47,6 +55,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       console.error('Error fetching bank accounts:', err);
     } finally {
       setLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -127,6 +136,10 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setTransferLoading(true);
     setTransferMessage(null);
+    setActionLoading({
+      message: 'Executing Inter-Bank Transfer...',
+      submessage: 'Posting self-balancing BKR voucher, updating bank nodes, and securing audit trail in General Ledger...',
+    });
 
     try {
       const res = await API.post('/journal/transfer', {
@@ -151,6 +164,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setTransferLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -164,6 +178,10 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setNewBankLoading(true);
     setNewBankMessage(null);
+    setActionLoading({
+      message: 'Registering New Bank Vault...',
+      submessage: 'Assigning 140-series account code and synchronizing Chart of Accounts...',
+    });
 
     try {
       const res = await API.post('/reports/accounts', {
@@ -187,6 +205,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setNewBankLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -244,8 +263,23 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const transferNum = parseFloat(transferAmount) || 0;
   const feeNum = parseFloat(transferFee) || 0;
 
+  if (loading && bankAccounts.length === 0) {
+    return (
+      <LoadingScreen
+        message="Synchronizing Cash & Bank Vaults..."
+        submessage="Connecting to live ledger nodes and querying liquid balances across all registered bank accounts..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+        />
+      )}
       {/* BREADCRUMB & HEADER */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-slate-500">
@@ -303,7 +337,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </button>
 
             <button
-              onClick={fetchAccounts}
+              onClick={() => fetchAccounts(true)}
               disabled={loading}
               className={`p-2 rounded-xl border transition-all ${
                 isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -943,10 +977,11 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             {/* Statement Table Content */}
             <div className="flex-1 overflow-y-auto p-6">
               {statementLoading ? (
-                <div className="flex flex-col items-center justify-center h-64 text-slate-500">
-                  <RefreshCw className="animate-spin text-blue-500 mb-2" size={24} />
-                  <p className="text-xs uppercase font-bold tracking-widest">Loading Account Ledger...</p>
-                </div>
+                <LoadingScreen
+                  message="Loading Bank Statement..."
+                  submessage="Retrieving posted voucher audit trail and running balance from General Ledger..."
+                  fullScreen={false}
+                />
               ) : statementData && statementData.transactions?.length > 0 ? (
                 <div className="space-y-4">
                   <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">

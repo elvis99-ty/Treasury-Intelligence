@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
+import LoadingScreen from './LoadingScreen';
 import { 
   Users, UserPlus, ArrowDownLeft, Download, RefreshCw, 
   Search, CheckCircle2, AlertTriangle, ChevronRight, X, 
@@ -10,6 +11,7 @@ import {
 const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modals & Drawers
@@ -34,8 +36,14 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [newCustLoading, setNewCustLoading] = useState(false);
   const [newCustMessage, setNewCustMessage] = useState(null);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoading({
+        message: 'Synchronizing Accounts Receivable...',
+        submessage: 'Connecting to live ledger nodes and pulling customer balances...',
+      });
+    }
     try {
       const res = await API.get('/reports/accounts');
       setAccounts(res.data || []);
@@ -43,6 +51,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       console.error('Error fetching customers:', err);
     } finally {
       setLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -101,6 +110,10 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setReceiveLoading(true);
     setReceiveMessage(null);
+    setActionLoading({
+      message: 'Recording Customer Receipt...',
+      submessage: 'Debiting bank cash, clearing customer receivable counterparty, and sealing General Ledger...',
+    });
 
     try {
       const res = await API.post('/journal/customer-payment', {
@@ -123,6 +136,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setReceiveLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -136,6 +150,10 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setNewCustLoading(true);
     setNewCustMessage(null);
+    setActionLoading({
+      message: 'Registering Customer Counterparty...',
+      submessage: 'Generating 170-series account code and updating Accounts Receivable master...',
+    });
 
     try {
       const res = await API.post('/reports/accounts', {
@@ -159,6 +177,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setNewCustLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -207,8 +226,23 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const selectedCustomer = customers.find((c) => c._id === selectedCustomerId);
   const selectedBank = banks.find((b) => b._id === selectedBankId);
 
+  if (loading && customers.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading Accounts Receivable..."
+        submessage="Connecting to live ledger nodes and retrieving customer accounts and open receivables..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+        />
+      )}
       {/* BREADCRUMB & HEADER */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-slate-500">
@@ -266,7 +300,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </button>
 
             <button
-              onClick={fetchAccounts}
+              onClick={() => fetchAccounts(true)}
               disabled={loading}
               className={`p-2 rounded-xl border transition-all ${
                 isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -718,10 +752,11 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
             <div className="flex-1 overflow-y-auto p-6">
               {statementLoading ? (
-                <div className="flex flex-col items-center justify-center h-64 text-slate-500">
-                  <RefreshCw className="animate-spin text-blue-500 mb-2" size={24} />
-                  <p className="text-xs uppercase font-bold tracking-widest">Loading Customer Ledger...</p>
-                </div>
+                <LoadingScreen
+                  message="Loading Customer Ledger..."
+                  submessage="Querying open invoices and payment vouchers from General Ledger..."
+                  fullScreen={false}
+                />
               ) : statementData && statementData.transactions?.length > 0 ? (
                 <div className="space-y-4">
                   <table className="w-full text-left border-collapse text-xs">

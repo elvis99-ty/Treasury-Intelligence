@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
+import LoadingScreen from './LoadingScreen';
 import { ShieldCheck, AlertCircle, FileSpreadsheet, RefreshCw, CheckCircle2 } from 'lucide-react';
 
 const TrialBalance = ({ isDarkMode = true }) => {
@@ -110,10 +111,11 @@ const TrialBalance = ({ isDarkMode = true }) => {
       </div>
 
       {loading ? (
-        <div className="h-64 flex flex-col items-center justify-center">
-          <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-3"></div>
-          <p className="text-xs font-mono tracking-widest uppercase text-slate-500">Compiling Trial Balance Ledger...</p>
-        </div>
+        <LoadingScreen
+          message="Compiling Real-Time Trial Balance..."
+          submessage="Summing debit and credit movements, verifying mathematical equilibrium across all ledger accounts..."
+          fullScreen={false}
+        />
       ) : error ? (
         <div className="p-8 text-center text-red-400 border border-red-500/20 bg-red-500/5 rounded-2xl">
           {error}

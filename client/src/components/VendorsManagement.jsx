@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
+import LoadingScreen from './LoadingScreen';
 import { 
   Truck, Plus, ArrowUpRight, Download, RefreshCw, 
   Search, CheckCircle2, AlertTriangle, ChevronRight, X, 
@@ -10,6 +11,7 @@ import {
 const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState('trade'); // 'trade' (210xxx) | 'all' (210xxx + 230xxx)
 
@@ -36,8 +38,14 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [newVendorLoading, setNewVendorLoading] = useState(false);
   const [newVendorMessage, setNewVendorMessage] = useState(null);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoading({
+        message: 'Synchronizing Accounts Payable...',
+        submessage: 'Connecting to live ledger nodes and pulling vendor obligations...',
+      });
+    }
     try {
       const res = await API.get('/reports/accounts');
       setAccounts(res.data || []);
@@ -45,6 +53,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       console.error('Error fetching vendors:', err);
     } finally {
       setLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -126,6 +135,10 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setPayLoading(true);
     setPayMessage(null);
+    setActionLoading({
+      message: 'Settling Vendor Payable...',
+      submessage: 'Debiting vendor liability, crediting bank cash, and sealing General Ledger voucher...',
+    });
 
     try {
       const res = await API.post('/journal/vendor-payment', {
@@ -148,6 +161,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setPayLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -161,6 +175,10 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
     setNewVendorLoading(true);
     setNewVendorMessage(null);
+    setActionLoading({
+      message: 'Registering Vendor Node...',
+      submessage: 'Generating 210-series account code and updating Accounts Payable master...',
+    });
 
     try {
       const res = await API.post('/reports/accounts', {
@@ -184,6 +202,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       });
     } finally {
       setNewVendorLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -233,8 +252,23 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const selectedVendor = allPayables.find((v) => v._id === selectedVendorId);
   const selectedBank = banks.find((b) => b._id === selectedBankId);
 
+  if (loading && displayedVendors.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading Accounts Payable..."
+        submessage="Connecting to live ledger nodes and retrieving vendor schedules and debt obligations..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+        />
+      )}
       {/* BREADCRUMB & HEADER */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-slate-500">
@@ -292,7 +326,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </button>
 
             <button
-              onClick={fetchAccounts}
+              onClick={() => fetchAccounts(true)}
               disabled={loading}
               className={`p-2 rounded-xl border transition-all ${
                 isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -768,10 +802,11 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
             <div className="flex-1 overflow-y-auto p-6">
               {statementLoading ? (
-                <div className="flex flex-col items-center justify-center h-64 text-slate-500">
-                  <RefreshCw className="animate-spin text-blue-500 mb-2" size={24} />
-                  <p className="text-xs uppercase font-bold tracking-widest">Loading Vendor Ledger...</p>
-                </div>
+                <LoadingScreen
+                  message="Loading Vendor Ledger..."
+                  submessage="Querying payable invoices, payment vouchers, and liabilities from General Ledger..."
+                  fullScreen={false}
+                />
               ) : statementData && statementData.transactions?.length > 0 ? (
                 <div className="space-y-4">
                   <table className="w-full text-left border-collapse text-xs">

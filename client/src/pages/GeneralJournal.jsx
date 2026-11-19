@@ -63,6 +63,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   // Action status banner
   const [banner, setBanner] = useState({ type: "", text: "" });
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionLoadingMessage, setActionLoadingMessage] = useState(null);
 
   // Lines view: selected line index in voucher lines
   const [selectedLineIndex, setSelectedLineIndex] = useState(0);
@@ -91,8 +92,14 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   const nameInputRef = useRef(null);
 
   // ── 1. FETCH DATA ──────────────────────────────────────────────────────────
-  const fetchData = async () => {
+  const fetchData = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoadingMessage({
+        message: "Synchronizing General Journals...",
+        submessage: "Connecting to Treasury Intelligence Dynamics 365 ledger nodes...",
+      });
+    }
     try {
       const [journalRes, accountsRes] = await Promise.all([
         API.get("/journal"),
@@ -109,6 +116,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("error", "Failed to synchronize with Treasury Intelligence ledger nodes.");
     } finally {
       setLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -178,6 +186,10 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     const desc = newBatchDesc.trim() || journalNamesCatalog.find((j) => j.code === code)?.name || "General Ledger Journal";
 
     setActionLoading(true);
+    setActionLoadingMessage({
+      message: "Creating Journal Batch...",
+      submessage: "Initializing voucher sequence and registering batch in General Ledger...",
+    });
     try {
       const { data } = await API.post("/journal", {
         name: code,
@@ -196,6 +208,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("error", err.response?.data?.message || "Failed to create journal batch.");
     } finally {
       setActionLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -208,6 +221,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     }
     if (!confirm(`Delete journal batch ${selectedBatch.batchId || selectedBatch.voucherNumber}?`)) return;
 
+    setActionLoading(true);
+    setActionLoadingMessage({
+      message: "Deleting Journal Batch...",
+      submessage: "Removing unposted draft voucher batch from General Ledger...",
+    });
     try {
       await API.delete(`/journal/${selectedBatch._id}`);
       const remaining = batches.filter((b) => b._id !== selectedBatch._id);
@@ -216,6 +234,9 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("success", "Journal batch deleted.");
     } catch (err) {
       showBanner("error", err.response?.data?.message || "Failed to delete journal batch.");
+    } finally {
+      setActionLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -262,6 +283,10 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     const updatedLines = [...(selectedBatch.lines || []), formattedLine];
 
     setActionLoading(true);
+    setActionLoadingMessage({
+      message: "Updating Voucher Lines...",
+      submessage: "Computing line balance, validating offset accounts, and saving to batch...",
+    });
     try {
       const { data } = await API.put(`/journal/${selectedBatch._id}`, {
         lines: updatedLines,
@@ -285,6 +310,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("error", err.response?.data?.message || "Failed to add voucher line.");
     } finally {
       setActionLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -294,6 +320,10 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     const updatedLines = (selectedBatch.lines || []).filter((_, idx) => idx !== index);
 
     setActionLoading(true);
+    setActionLoadingMessage({
+      message: "Removing Voucher Line...",
+      submessage: "Recalculating debit and credit equilibrium...",
+    });
     try {
       const { data } = await API.put(`/journal/${selectedBatch._id}`, {
         lines: updatedLines,
@@ -304,6 +334,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("error", err.response?.data?.message || "Failed to remove line.");
     } finally {
       setActionLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -351,6 +382,10 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   const handlePost = async () => {
     if (!selectedBatch) return;
     setActionLoading(true);
+    setActionLoadingMessage({
+      message: "Posting Voucher to General Ledger...",
+      submessage: "Validating D365 double-entry rules, updating primary & offset accounts, and sealing audit trail...",
+    });
     try {
       const { data } = await API.post(`/journal/${selectedBatch._id}/post`);
       setBatches(batches.map((b) => (b._id === data.entry._id ? data.entry : b)));
@@ -359,6 +394,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       showBanner("error", `❌ ${err.response?.data?.message || "Posting failed."}`);
     } finally {
       setActionLoading(false);
+      setActionLoadingMessage(null);
     }
   };
 
@@ -486,6 +522,12 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   if (view === "list") {
     return (
       <div className={`flex flex-col min-h-screen ${d365.bg} font-sans select-none animate-in fade-in duration-200`}>
+        {actionLoadingMessage && (
+          <LoadingScreen
+            message={actionLoadingMessage.message}
+            submessage={actionLoadingMessage.submessage}
+          />
+        )}
 
         {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
         <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>
@@ -605,7 +647,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             </button>
 
             <button
-              onClick={fetchData}
+              onClick={() => fetchData(true)}
               className={`flex items-center gap-1 px-2 py-1 text-xs rounded transition-all ${d365.ribbonBtnHover}`}
               title="Refresh register"
             >
@@ -936,6 +978,12 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
 
   return (
     <div className={`flex flex-col min-h-screen ${d365.bg} font-sans select-none animate-in fade-in duration-200`}>
+      {actionLoadingMessage && (
+        <LoadingScreen
+          message={actionLoadingMessage.message}
+          submessage={actionLoadingMessage.submessage}
+        />
+      )}
 
       {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
       <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>

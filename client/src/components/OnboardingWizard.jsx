@@ -12,6 +12,7 @@ const OnboardingWizard = () => {
   const [step, setStep] = useState(1);
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [isActivating, setIsActivating] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [currentName, setCurrentName] = useState('');
   const [currentBalance, setCurrentBalance] = useState('');
   
@@ -26,8 +27,11 @@ const OnboardingWizard = () => {
   // Security: If user tries to access this while already onboarded, App.js handles it,
   // but we add a local safety check here for consistency.
   const handleLogout = () => {
-    localStorage.removeItem("userInfo");
-    window.location.href = "/";
+    setIsLoggingOut(true);
+    setTimeout(() => {
+      localStorage.removeItem("userInfo");
+      window.location.href = "/";
+    }, 1000);
   };
 
   const handleAddEntry = () => {
@@ -140,6 +144,15 @@ const OnboardingWizard = () => {
   };
 
   const stepInfo = getStepDetails();
+
+  if (isLoggingOut) {
+    return (
+      <LoadingScreen
+        message="Terminating Security Session..."
+        submessage="Sealing cryptographic session tokens and clearing local cache..."
+      />
+    );
+  }
 
   if (isActivating) {
     return (

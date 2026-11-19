@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import API from '../api/axios';
 import { Eye, EyeOff, User, Mail, Lock, ShieldCheck, Loader2, CheckCircle2 } from 'lucide-react';
 import Logo from '../components/Logo';
+import LoadingScreen from '../components/LoadingScreen';
 
 const Register = () => {
   const [step, setStep] = useState('auth'); 
@@ -11,6 +12,7 @@ const Register = () => {
   const [otp, setOtp] = useState(['', '', '', '', '', '']); 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingAction, setLoadingAction] = useState(null);
   const [onboarded, setOnboarded] = useState(false);
   
   const otpRefs = useRef([]);
@@ -49,6 +51,10 @@ const Register = () => {
     }
     setLoading(true);
     setMessage('');
+    setLoadingAction({
+      message: isLogin ? "Authenticating Session Credentials..." : "Registering Financial Node...",
+      submessage: isLogin ? "Establishing encrypted handshake with Treasury Intelligence Vault..." : "Generating cryptographic credentials and dispatching security sequence...",
+    });
     
     const endpoint = isLogin ? 'login' : 'register';
     try {
@@ -56,62 +62,66 @@ const Register = () => {
       if (!isLogin) {
         localStorage.setItem('userInfo', JSON.stringify(res.data));
         setMessage("Identity Confirmed. Initializing Security Node...");
-        setLoading(false);
         setTimeout(() => {
           clearOtp(); 
           setStep('otp');
           setLoading(false);
+          setLoadingAction(null);
           setMessage("Check your terminal for the verification code.");
-        }, 2500);
+        }, 1200);
       } else {
         localStorage.clear();
 
         localStorage.setItem('userInfo', JSON.stringify(res.data));
         setMessage("Access Granted. Initializing Session...");
-        setLoading(false);
         setTimeout(() => {
             window.location.href = '/dashboard'; 
-        }, 1500);
+        }, 1200);
       }
     } catch (err) {
       setMessage(err.response?.data?.message || "Action failed");
       setLoading(false);
+      setLoadingAction(null);
     }
   };
 
   const verifyOtp = async (e) => {
-  e.preventDefault();
-  setLoading(true);
-  try {
-    await API.post(`/auth/verify-otp`, { 
-      email: formData.email, 
-      otp: otp.join('') 
+    e.preventDefault();
+    setLoading(true);
+    setLoadingAction({
+      message: "Verifying Security Sequence...",
+      submessage: "Validating one-time cryptographic code and unlocking financial vault...",
     });
+    try {
+      await API.post(`/auth/verify-otp`, { 
+        email: formData.email, 
+        otp: otp.join('') 
+      });
 
-    setMessage("Account activated! Finalizing configuration...");
+      setMessage("Account activated! Finalizing configuration...");
 
-    setTimeout(() => {
-      clearOtp();
-      setStep('auth');
-      setIsLogin(true);
-      setOnboarded(true);
+      setTimeout(() => {
+        clearOtp();
+        setStep('auth');
+        setIsLogin(true);
+        setOnboarded(true);
+        setMessage('');
+
+        // Persist onboarded status in localStorage
+        const stored = JSON.parse(localStorage.getItem('userInfo')) || {};
+        stored.isOnboarded = true;
+        localStorage.setItem('userInfo', JSON.stringify(stored));
+
+        // Redirect to dashboard after onboarding
+        window.location.href = '/dashboard';
+      }, 1500);
+
+    } catch (err) {
+      setMessage("Invalid or expired code.");
       setLoading(false);
-      setMessage('');
-
-      // ✅ Persist onboarded status in localStorage
-      const stored = JSON.parse(localStorage.getItem('userInfo')) || {};
-      stored.isOnboarded = true;
-      localStorage.setItem('userInfo', JSON.stringify(stored));
-
-      // Redirect to dashboard after onboarding
-      window.location.href = '/dashboard';
-    }, 2500);
-
-  } catch (err) {
-    setMessage("Invalid or expired code.");
-    setLoading(false);
-  }
-};
+      setLoadingAction(null);
+    }
+  };
 
   // --- RECOVERY FUNCTIONS (COMBINED RESET PAGE) ---
 
@@ -119,6 +129,10 @@ const Register = () => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
+    setLoadingAction({
+      message: "Dispatching Recovery Sequence...",
+      submessage: "Querying Vault user node and generating security reset code...",
+    });
     try {
       await API.post(`/auth/forgot-password`, { email: formData.email });
       setStep('reset'); // Move to the combined OTP/New Password screen
@@ -127,6 +141,7 @@ const Register = () => {
       setMessage(err.response?.data?.message || "User node not found.");
     } finally {
       setLoading(false);
+      setLoadingAction(null);
     }
   };
 
@@ -144,6 +159,10 @@ const Register = () => {
     }
 
     setLoading(true);
+    setLoadingAction({
+      message: "Updating Node Credentials...",
+      submessage: "Hashing new password and refreshing Vault security matrix...",
+    });
     try {
       await API.post(`/auth/reset-password`, { 
         email: formData.email, 
@@ -156,13 +175,24 @@ const Register = () => {
         setStep('auth');
         setIsLogin(true);
         setLoading(false);
+        setLoadingAction(null);
         setMessage("Security breach patched. Please login.");
-      }, 2000);
+      }, 1500);
     } catch (err) {
       setMessage(err.response?.data?.message || "Invalid code or reset failed.");
       setLoading(false);
+      setLoadingAction(null);
     }
   };
+
+  if (loadingAction) {
+    return (
+      <LoadingScreen
+        message={loadingAction.message}
+        submessage={loadingAction.submessage}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-white font-sans">
