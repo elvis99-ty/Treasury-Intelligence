@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
+import Logo from './Logo';
+import LoadingScreen from './LoadingScreen';
 import { 
   Plus, Shield, ArrowRight, Trash2, AlertCircle, 
   LogOut, Bell, User, Scale, Sun, Moon, Landmark, 
@@ -139,17 +141,23 @@ const OnboardingWizard = () => {
 
   const stepInfo = getStepDetails();
 
+  if (isActivating) {
+    return (
+      <LoadingScreen
+        message="Finalizing Vault Setup..."
+        submessage="Seeding Chart of Accounts, configuring opening balances, and securing financial node..."
+      />
+    );
+  }
+
   return (
     <div className={`min-h-screen flex font-sans transition-colors duration-500 ${isDarkMode ? 'bg-[#020408] text-slate-200' : 'bg-slate-50 text-slate-900'}`}>
       
       {/* Sidebar Navigation */}
       <aside className={`w-64 border-r flex flex-col py-10 px-6 justify-between shrink-0 transition-colors ${isDarkMode ? 'border-white/5 bg-[#020408]' : 'border-slate-200 bg-white'}`}>
         <div className="space-y-8">
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-10 h-10 bg-blue-600 flex items-center justify-center rounded-xl shadow-lg shadow-blue-600/20">
-              <Shield size={20} className="text-white" />
-            </div>
-            <span className={`font-black tracking-tighter text-lg uppercase ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Treasury</span>
+          <div className="px-2">
+            <Logo size="sm" variant="full" isDarkMode={isDarkMode} />
           </div>
 
           <div className="space-y-2">

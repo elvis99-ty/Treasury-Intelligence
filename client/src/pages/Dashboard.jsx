@@ -7,6 +7,8 @@ import {
 import GeneralJournal from './GeneralJournal';
 import ProfitLossReport from '../components/ProfitLossReport';
 import TrialBalance from '../components/TrialBalance';
+import Logo from '../components/Logo';
+import LoadingScreen from '../components/LoadingScreen';
 
 const Dashboard = () => {
   const [user, setUser] = useState(null);
@@ -83,12 +85,10 @@ const Dashboard = () => {
   // Synchronizing View
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-6"></div>
-        <h3 className="text-xs font-black uppercase tracking-[0.4em] text-slate-500 animate-pulse">
-          Synchronizing Treasury Nodes...
-        </h3>
-      </div>
+      <LoadingScreen
+        message="Synchronizing Treasury Nodes..."
+        submessage="Connecting to live ledger nodes, chart of accounts, and financial vouchers..."
+      />
     );
   }
 
@@ -122,10 +122,7 @@ const Dashboard = () => {
       {/* SIDEBAR */}
       <aside className={`w-64 border-r ${theme.sidebar} flex flex-col shrink-0 transition-colors duration-300`}>
         <div className="p-6 flex items-center gap-3">
-          <div className="bg-blue-600 p-2 rounded-lg">
-            <Shield size={20} className="text-white" />
-          </div>
-          <span className={`font-black tracking-tighter text-lg ${!isDarkMode ? 'text-slate-900' : ''}`}>TREASURY</span>
+          <Logo size="sm" variant="full" isDarkMode={isDarkMode} />
         </div>
 
         <nav className="flex-1 px-4 space-y-2 mt-4 overflow-y-auto">

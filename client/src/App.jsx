@@ -5,6 +5,7 @@ import Navbar from './components/Navbar';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import OnboardingWizard from './components/OnboardingWizard';
+import LoadingScreen from './components/LoadingScreen';
 
 function App() {
   const location = useLocation();
@@ -72,12 +73,10 @@ function App() {
   // Initializing Terminal View
   if (isVerifying) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center">
-        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-blue-500 font-mono text-[10px] tracking-[0.3em] uppercase animate-pulse">
-          Authenticating Terminal...
-        </p>
-      </div>
+      <LoadingScreen
+        message="Authenticating Terminal Clearance..."
+        submessage="Synchronizing financial cryptographic nodes and verifying access credentials..."
+      />
     );
   }
 

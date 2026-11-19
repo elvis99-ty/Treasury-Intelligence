@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import API from '../api/axios';
 import { Eye, EyeOff, User, Mail, Lock, ShieldCheck, Loader2, CheckCircle2 } from 'lucide-react';
+import Logo from '../components/Logo';
 
 const Register = () => {
   const [step, setStep] = useState('auth'); 
@@ -172,8 +173,8 @@ const Register = () => {
         <div className={`hidden md:flex md:w-5/12 p-8 flex-col justify-between transition-all duration-700 
           ${(step === 'otp' || step === 'reset') ? 'bg-emerald-600' : isLogin ? 'bg-slate-800' : 'bg-blue-600'}`}>
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-               <ShieldCheck size={28} className="text-white" />
+            <div className="flex items-center gap-3">
+               <Logo size="md" variant="icon" />
                <h1 className="text-2xl font-black leading-none tracking-tighter uppercase">TREASURY<br/>INTELLIGENCE</h1>
             </div>
             <p className="text-blue-100 text-[13px] font-light leading-relaxed">

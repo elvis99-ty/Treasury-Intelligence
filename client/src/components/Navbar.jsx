@@ -1,18 +1,13 @@
 import React from 'react';
-import { Shield } from 'lucide-react'; // A clean financial icon
+import Logo from './Logo';
 
 const Navbar = () => {
   return (
-    <nav className="fixed top-0 w-full z-50 border-b border-slate-800 bg-slate-950/50 backdrop-blur-md">
+    <nav className="fixed top-0 w-full z-50 border-b border-slate-800 bg-slate-950/60 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
         
         {/* Logo Section */}
-        <div className="flex items-center gap-2">
-          <Shield className="text-blue-500 w-6 h-6" />
-          <span className="text-white font-bold text-xl tracking-tight">
-            Treasury <span className="text-blue-500">Intelligence</span>
-          </span>
-        </div>
+        <Logo size="sm" variant="full" />
 
         {/* Navigation Links (Minimalist) */}
         <div className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-400">

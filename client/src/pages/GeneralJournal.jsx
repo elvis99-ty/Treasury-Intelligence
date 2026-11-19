@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import API from "../api/axios";
 import * as XLSX from "xlsx";
+import Logo from "../components/Logo";
+import LoadingScreen from "../components/LoadingScreen";
 import {
   Save,
   Plus,
@@ -475,6 +477,16 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     dropdown: isDarkMode ? "bg-[#202020] border-[#3a3a3a] text-white shadow-2xl" : "bg-white border-[#d1d5db] text-slate-900 shadow-xl",
   };
 
+  if (loading && batches.length === 0) {
+    return (
+      <LoadingScreen
+        message="Loading General Journals..."
+        submessage="Connecting to Treasury Intelligence Dynamics 365 ledger nodes..."
+        fullScreen={false}
+      />
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // VIEW 1: GENERAL JOURNALS REGISTER (D365 LedgerJournalTable3)
   // ═══════════════════════════════════════════════════════════════════════════
@@ -485,9 +497,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
         <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>
           <div className="flex items-center gap-3">
-            <div className="w-5 h-5 bg-[#0078d4] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
-              TI
-            </div>
+            <Logo size="xs" variant="icon" />
             <span className="font-bold tracking-tight">Finance and Operations</span>
             <span className="opacity-40">|</span>
             <div className="flex items-center gap-1.5 opacity-90 text-[11px]">
@@ -937,9 +947,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       {/* ── 1. D365 TOP BREADCRUMB HEADER (TREASURY INTELLIGENCE) ── */}
       <div className={`px-4 py-2 border-b flex items-center justify-between text-xs ${d365.headerBg}`}>
         <div className="flex items-center gap-3">
-          <div className="w-5 h-5 bg-[#0078d4] rounded flex items-center justify-center font-black text-[10px] text-white shadow-sm">
-            TI
-          </div>
+          <Logo size="xs" variant="icon" />
           <span className="font-bold tracking-tight">Finance and Operations</span>
           <span className="opacity-40">|</span>
           <div className="flex items-center gap-1.5 opacity-90 text-[11px]">
