@@ -95,6 +95,38 @@ export const completeOnboarding = async (req, res) => {
     });
 
     // Save to MongoDB (Your Live Ledger)
+    // Compute Starting Equity to balance opening Trial Balance
+    let totalStartingAssets = 0;
+    let totalStartingLiabilities = 0;
+
+    for (const a of formattedAccounts) {
+      if (a.category === 'Asset') totalStartingAssets += a.balance;
+      if (a.category === 'Liability') totalStartingLiabilities += a.balance;
+    }
+
+    const startingNetWorth = totalStartingAssets - totalStartingLiabilities;
+
+    // Automatically seed core Equity accounts if not present
+    const hasEquity = formattedAccounts.some(a => a.category === 'Equity' || a.accountCode.startsWith('3'));
+    if (!hasEquity) {
+      formattedAccounts.push({
+        user: userId,
+        accountName: 'Opening Net Worth Base',
+        accountCode: '310100',
+        balance: startingNetWorth,
+        category: 'Equity',
+        isSystemAccount: true,
+      });
+      formattedAccounts.push({
+        user: userId,
+        accountName: 'Accumulated Savings / Retained Earnings',
+        accountCode: '320100',
+        balance: 0,
+        category: 'Equity',
+        isSystemAccount: true,
+      });
+    }
+
     await Account.insertMany(formattedAccounts);
 
     // --- 3. SYNC TO POSTGRES (Your Security Vault) ---

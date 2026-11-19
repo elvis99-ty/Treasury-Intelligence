@@ -18,21 +18,14 @@ import {
   BookOpen,
 } from "lucide-react";
 
-// Dynamics 365 Journal Names Catalog
+// Treasury Intelligence Personal Journal Catalog
 const journalNamesCatalog = [
-  { code: "BKR", name: "Bank Reconciliation Ajust" },
-  { code: "SAL", name: "Salary & Payroll Journal" },
-  { code: "CPV", name: "Cheque Payment Voucher" },
-  { code: "PCV", name: "Payment Cheque Voucher / Petty Cash" },
-  { code: "EXPCLM", name: "Expense Journal (Sapphire)" },
-  { code: "CALB", name: "Ecommerce Wallet Movement / Bank" },
-  { code: "SNFT", name: "Vendor Service & Software Invoice" },
-  { code: "PP03", name: "Prepayment Spread 03 Months" },
-  { code: "DSSP", name: "Direct Settlement Journal" },
-  { code: "JBR", name: "Journal Bank Reconciliation" },
-  { code: "ACRJ", name: "Accrual Journal" },
-  { code: "TXJ", name: "Tax & VAT Adjustment" },
-  { code: "GEN", name: "General Ledger Journal" },
+  { code: "TINC", name: "Tech Income & Contract Revenue" },
+  { code: "EXPCLM", name: "Expense Journal" },
+  { code: "SAL", name: "Salary & Employment Paycheck" },
+  { code: "BKR", name: "Bank Transfer & Liquidity" },
+  { code: "DEBT", name: "Personal Loans & Lending" },
+  { code: "GEN", name: "General Ledger & Adjustments" },
 ];
 
 const accountTypes = [
