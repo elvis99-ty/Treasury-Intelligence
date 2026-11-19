@@ -7,10 +7,17 @@ import { ShieldCheck, AlertCircle, FileSpreadsheet, RefreshCw, CheckCircle2 } fr
 const TrialBalance = ({ isDarkMode = true }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
   const [error, setError] = useState('');
 
-  const fetchTrialBalance = async () => {
+  const fetchTrialBalance = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoading({
+        message: 'Compiling Real-Time Trial Balance...',
+        submessage: 'Summing debit and credit movements, verifying mathematical equilibrium across all ledger accounts...',
+      });
+    }
     setError('');
     try {
       const res = await API.get('/reports/trial-balance');
@@ -20,6 +27,7 @@ const TrialBalance = ({ isDarkMode = true }) => {
       setError('Failed to fetch Trial Balance from General Ledger.');
     } finally {
       setLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -30,40 +38,53 @@ const TrialBalance = ({ isDarkMode = true }) => {
   const exportExcel = () => {
     if (!data) return;
 
-    const sheetRows = [
-      ['Treasury Intelligence - Dynamics 365 Trial Balance Report'],
-      [`Exported: ${new Date().toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}`],
-      [],
-      ['Account Code', 'Account Name', 'Category', 'Period Debit (NGN)', 'Period Credit (NGN)', 'Debit Balance (NGN)', 'Credit Balance (NGN)'],
-    ];
-
-    data.rows.forEach((r) => {
-      sheetRows.push([
-        r.accountCode,
-        r.accountName,
-        r.category,
-        r.periodDebit || 0,
-        r.periodCredit || 0,
-        r.debitBalance || 0,
-        r.creditBalance || 0,
-      ]);
+    setActionLoading({
+      message: 'Exporting Trial Balance to Excel...',
+      submessage: 'Formatting account classifications, debit/credit registers, and variance checks...',
     });
 
-    sheetRows.push([]);
-    sheetRows.push([
-      'TOTALS',
-      '',
-      '',
-      '',
-      '',
-      data.totals.totalDebit || 0,
-      data.totals.totalCredit || 0,
-    ]);
+    setTimeout(() => {
+      try {
+        const sheetRows = [
+          ['Treasury Intelligence - Dynamics 365 Trial Balance Report'],
+          [`Exported: ${new Date().toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}`],
+          [],
+          ['Account Code', 'Account Name', 'Category', 'Period Debit (NGN)', 'Period Credit (NGN)', 'Debit Balance (NGN)', 'Credit Balance (NGN)'],
+        ];
 
-    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Trial Balance');
-    XLSX.writeFile(wb, `Trial_Balance_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        data.rows.forEach((r) => {
+          sheetRows.push([
+            r.accountCode,
+            r.accountName,
+            r.category,
+            r.periodDebit || 0,
+            r.periodCredit || 0,
+            r.debitBalance || 0,
+            r.creditBalance || 0,
+          ]);
+        });
+
+        sheetRows.push([]);
+        sheetRows.push([
+          'TOTALS',
+          '',
+          '',
+          '',
+          '',
+          data.totals.totalDebit || 0,
+          data.totals.totalCredit || 0,
+        ]);
+
+        const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Trial Balance');
+        XLSX.writeFile(wb, `Trial_Balance_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      } catch (err) {
+        console.error('Export error:', err);
+      } finally {
+        setActionLoading(null);
+      }
+    }, 500);
   };
 
   const theme = {
@@ -76,8 +97,24 @@ const TrialBalance = ({ isDarkMode = true }) => {
     hover: isDarkMode ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50',
   };
 
+  if (loading && !data) {
+    return (
+      <LoadingScreen
+        message="Compiling Real-Time Trial Balance..."
+        submessage="Summing debit and credit movements, verifying mathematical equilibrium across all ledger accounts..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+        />
+      )}
+
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800/40">
         <div>
@@ -91,7 +128,7 @@ const TrialBalance = ({ isDarkMode = true }) => {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={fetchTrialBalance}
+            onClick={() => fetchTrialBalance(true)}
             title="Refresh"
             className={`p-2 rounded-xl border ${
               isDarkMode ? 'border-slate-800 hover:bg-slate-800 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -110,13 +147,7 @@ const TrialBalance = ({ isDarkMode = true }) => {
         </div>
       </div>
 
-      {loading ? (
-        <LoadingScreen
-          message="Compiling Real-Time Trial Balance..."
-          submessage="Summing debit and credit movements, verifying mathematical equilibrium across all ledger accounts..."
-          fullScreen={false}
-        />
-      ) : error ? (
+      {error ? (
         <div className="p-8 text-center text-red-400 border border-red-500/20 bg-red-500/5 rounded-2xl">
           {error}
         </div>

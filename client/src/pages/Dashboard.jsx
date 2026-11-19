@@ -10,6 +10,8 @@ import TrialBalance from '../components/TrialBalance';
 import CashBankManagement from '../components/CashBankManagement';
 import CustomersManagement from '../components/CustomersManagement';
 import VendorsManagement from '../components/VendorsManagement';
+import FiscalCalendar from '../components/FiscalCalendar';
+import LedgerCalendar from '../components/LedgerCalendar';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -431,10 +433,11 @@ const Dashboard = () => {
           {activeTab === 'Journal' && <GeneralJournal user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />}
           
           {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
+          {activeTab === 'LedgerCal' && <LedgerCalendar user={user} isDarkMode={isDarkMode} />}
           {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
           {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} />}
 
-          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
+          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>
@@ -458,80 +461,5 @@ const NavItem = ({ icon, label, active = false, onClick, isDarkMode }) => (
     {active && <ChevronRight size={14} />}
   </button>
 );
-
-const FiscalCalendar = ({ user, isDarkMode }) => {
-  const [fiscalYear, setFiscalYear] = useState("2026-2027");
-
-  const periods = [
-    { p: 1, month: "April", year: 2026, status: "Open" },
-    { p: 2, month: "May", year: 2026, status: "Open" },
-    { p: 3, month: "June", year: 2026, status: "Open" },
-    { p: 4, month: "July", year: 2026, status: "Open" },
-    { p: 5, month: "August", year: 2026, status: "Open" },
-    { p: 6, month: "September", year: 2026, status: "Open" },
-    { p: 7, month: "October", year: 2026, status: "Open" },
-    { p: 8, month: "November", year: 2026, status: "Open" },
-    { p: 9, month: "December", year: 2026, status: "Open" },
-    { p: 10, month: "January", year: 2027, status: "Open" },
-    { p: 11, month: "February", year: 2027, status: "Open" },
-    { p: 12, month: "March", year: 2027, status: "Open" },
-  ];
-
-  return (
-    <div className="animate-in fade-in duration-500">
-      <div className="mb-8 flex justify-between items-center">
-        <div>
-          <h2 className={`text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>Fiscal Calendar</h2>
-          <p className="text-slate-500 text-sm">Define the boundaries for financial posting.</p>
-        </div>
-        <select 
-          value={fiscalYear}
-          onChange={(e) => setFiscalYear(e.target.value)}
-          className={`p-3 rounded-xl border text-xs font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}
-        >
-          <option>2025-2026</option>
-          <option>2026-2027</option>
-        </select>
-      </div>
-
-      <div className={`rounded-[2rem] border ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'} overflow-hidden`}>
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className={`border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-              <th className="p-6 text-[10px] font-black uppercase tracking-widest text-blue-500">Period</th>
-              <th className="p-6 text-[10px] font-black uppercase tracking-widest text-blue-500">Timeline</th>
-              <th className="p-6 text-[10px] font-black uppercase tracking-widest text-blue-500">Status</th>
-              <th className="p-6 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">Control</th>
-            </tr>
-          </thead>
-          <tbody>
-            {periods.map((item) => (
-              <tr key={item.p} className={`border-b last:border-0 ${isDarkMode ? 'border-slate-800/50 hover:bg-white/5' : 'border-slate-50 hover:bg-slate-50'}`}>
-                <td className="p-6">
-                  <span className="font-mono text-xs opacity-50 mr-2">{item.p.toString().padStart(2, '0')}</span>
-                  <span className="font-bold text-sm">Period {item.p}</span>
-                </td>
-                <td className="p-6 font-medium text-sm text-slate-500">{item.month} {item.year}</td>
-                <td className="p-6">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-1.5 h-1.5 rounded-full ${item.status === 'Open' ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${item.status === 'Open' ? 'text-green-500' : 'text-red-500'}`}>
-                      {item.status}
-                    </span>
-                  </div>
-                </td>
-                <td className="p-6 text-right">
-                  <button className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-all ${isDarkMode ? 'border-slate-800 hover:bg-white hover:text-black' : 'border-slate-200 hover:bg-slate-900 hover:text-white'}`}>
-                    {item.status === 'Open' ? 'Close Period' : 'Re-Open'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-};
 
 export default Dashboard;

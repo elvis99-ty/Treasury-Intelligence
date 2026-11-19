@@ -15,6 +15,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
   const [error, setError] = useState('');
 
   const months = [
@@ -32,8 +33,14 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
     { value: 12, label: 'December' },
   ];
 
-  const fetchReport = async () => {
+  const fetchReport = async (isManual = false) => {
     setLoading(true);
+    if (isManual) {
+      setActionLoading({
+        message: 'Compiling Profit & Loss Statement...',
+        submessage: 'Aggregating monthly revenue channels, calculating operational burn, and analyzing net margin...',
+      });
+    }
     setError('');
     try {
       const { data } = await API.get(`/reports/profit-loss?month=${selectedMonth}&year=${selectedYear}`);
@@ -43,6 +50,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
       setError('Could not retrieve monthly statement.');
     } finally {
       setLoading(false);
+      setActionLoading(null);
     }
   };
 
@@ -50,40 +58,72 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
     fetchReport();
   }, [selectedMonth, selectedYear]);
 
+  const handleMonthChange = (e) => {
+    const val = Number(e.target.value);
+    const monthName = months.find((m) => m.value === val)?.label || val;
+    setActionLoading({
+      message: `Loading Statement for ${monthName} ${selectedYear}...`,
+      submessage: 'Re-aggregating general ledger vouchers and computing monthly profit & loss metrics...',
+    });
+    setSelectedMonth(val);
+  };
+
+  const handleYearChange = (e) => {
+    const val = Number(e.target.value);
+    setActionLoading({
+      message: `Loading Financial Statement for ${val}...`,
+      submessage: 'Querying annual ledger movements and updating monthly comparative analytics...',
+    });
+    setSelectedYear(val);
+  };
+
   const exportExcel = () => {
     if (!report) return;
 
-    const monthLabel = months.find((m) => m.value === selectedMonth)?.label || selectedMonth;
-    const sheetRows = [
-      ['Treasury Intelligence - Monthly Statement of Profit or Loss'],
-      [`Period: ${monthLabel} ${selectedYear}`],
-      [],
-      ['REVENUE & INCOME'],
-      ['Account Code', 'Account Name', 'Amount (NGN)'],
-    ];
-
-    report.revenueBreakdown.forEach((r) => {
-      sheetRows.push([r.code, r.name, r.total]);
+    setActionLoading({
+      message: 'Exporting Profit & Loss Statement to Excel...',
+      submessage: 'Formatting revenue schedules, operational expenses, and margin analysis...',
     });
-    sheetRows.push(['TOTAL REVENUE', '', report.summary.totalRevenue]);
-    sheetRows.push([]);
 
-    sheetRows.push(['EXPENSES & OPERATING OUTFLOWS']);
-    sheetRows.push(['Account Code', 'Account Name', 'Amount (NGN)']);
-    report.expenseBreakdown.forEach((e) => {
-      sheetRows.push([e.code, e.name, e.total]);
-    });
-    sheetRows.push(['TOTAL EXPENSES', '', report.summary.totalExpense]);
-    sheetRows.push([]);
+    setTimeout(() => {
+      try {
+        const monthLabel = months.find((m) => m.value === selectedMonth)?.label || selectedMonth;
+        const sheetRows = [
+          ['Treasury Intelligence - Monthly Statement of Profit or Loss'],
+          [`Period: ${monthLabel} ${selectedYear}`],
+          [],
+          ['REVENUE & INCOME'],
+          ['Account Code', 'Account Name', 'Amount (NGN)'],
+        ];
 
-    sheetRows.push(['NET SUMMARY']);
-    sheetRows.push(['Net Profit / (Loss)', '', report.summary.netProfitOrLoss]);
-    sheetRows.push(['Net Profit Margin', '', report.summary.margin]);
+        report.revenueBreakdown.forEach((r) => {
+          sheetRows.push([r.code, r.name, r.total]);
+        });
+        sheetRows.push(['TOTAL REVENUE', '', report.summary.totalRevenue]);
+        sheetRows.push([]);
 
-    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'P&L Statement');
-    XLSX.writeFile(wb, `Profit_and_Loss_${monthLabel}_${selectedYear}.xlsx`);
+        sheetRows.push(['EXPENSES & OPERATING OUTFLOWS']);
+        sheetRows.push(['Account Code', 'Account Name', 'Amount (NGN)']);
+        report.expenseBreakdown.forEach((e) => {
+          sheetRows.push([e.code, e.name, e.total]);
+        });
+        sheetRows.push(['TOTAL EXPENSES', '', report.summary.totalExpense]);
+        sheetRows.push([]);
+
+        sheetRows.push(['NET SUMMARY']);
+        sheetRows.push(['Net Profit / (Loss)', '', report.summary.netProfitOrLoss]);
+        sheetRows.push(['Net Profit Margin', '', report.summary.margin]);
+
+        const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'P&L Statement');
+        XLSX.writeFile(wb, `Profit_and_Loss_${monthLabel}_${selectedYear}.xlsx`);
+      } catch (err) {
+        console.error('Export error:', err);
+      } finally {
+        setActionLoading(null);
+      }
+    }, 500);
   };
 
   const theme = {
@@ -95,8 +135,24 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
     hoverRow: isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50',
   };
 
+  if (loading && !report) {
+    return (
+      <LoadingScreen
+        message="Compiling Profit & Loss Statement..."
+        submessage="Aggregating monthly revenue channels, calculating operational burn, and analyzing net margin..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+        />
+      )}
+
       {/* Top Control Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800/40">
         <div>
@@ -112,7 +168,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
           {/* Month Selector */}
           <select
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(Number(e.target.value))}
+            onChange={handleMonthChange}
             className={`px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
               isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
             }`}
@@ -127,7 +183,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
           {/* Year Selector */}
           <select
             value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            onChange={handleYearChange}
             className={`px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
               isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
             }`}
@@ -140,7 +196,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
           </select>
 
           <button
-            onClick={fetchReport}
+            onClick={() => fetchReport(true)}
             title="Refresh"
             className={`p-2 rounded-xl border ${
               isDarkMode ? 'border-slate-800 hover:bg-slate-800 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -159,13 +215,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
         </div>
       </div>
 
-      {loading ? (
-        <LoadingScreen
-          message="Compiling Profit & Loss Statement..."
-          submessage="Aggregating monthly revenue channels, calculating operational burn, and analyzing net margin..."
-          fullScreen={false}
-        />
-      ) : error ? (
+      {error ? (
         <div className="p-8 text-center text-red-400 border border-red-500/20 bg-red-500/5 rounded-2xl">
           {error}
         </div>

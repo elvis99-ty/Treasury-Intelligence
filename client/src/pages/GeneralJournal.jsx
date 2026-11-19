@@ -482,10 +482,23 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       ]);
     });
 
-    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "General Journals");
-    XLSX.writeFile(wb, `General_Journals_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    setActionLoadingMessage({
+      message: "Exporting Journals to Excel...",
+      submessage: "Formatting Dynamics 365 ledger register rows and voucher headers...",
+    });
+
+    setTimeout(() => {
+      try {
+        const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "General Journals");
+        XLSX.writeFile(wb, `General_Journals_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      } catch (err) {
+        console.error("Export error:", err);
+      } finally {
+        setActionLoadingMessage(null);
+      }
+    }, 450);
   };
 
   // Currently focused line for details panel in Screenshot 2
@@ -511,7 +524,6 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       <LoadingScreen
         message="Loading General Journals..."
         submessage="Connecting to Treasury Intelligence Dynamics 365 ledger nodes..."
-        fullScreen={false}
       />
     );
   }
@@ -594,8 +606,18 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             {/* LINES (Opens Voucher Lines View) */}
             <button
               onClick={() => {
-                if (selectedBatch) setView("lines");
-                else showBanner("error", "Please select a journal batch first.");
+                if (selectedBatch) {
+                  setActionLoadingMessage({
+                    message: "Opening Voucher Line Journal...",
+                    submessage: `Querying line entries and balance equilibrium for journal ${selectedBatch.batchId || selectedBatch.voucherNumber}...`,
+                  });
+                  setTimeout(() => {
+                    setView("lines");
+                    setActionLoadingMessage(null);
+                  }, 400);
+                } else {
+                  showBanner("error", "Please select a journal batch first.");
+                }
               }}
               disabled={!selectedBatch}
               className="flex items-center gap-1.5 px-3 py-1 text-xs font-black rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all disabled:opacity-40"
@@ -892,7 +914,14 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                         onClick={() => setSelectedBatchId(b._id)}
                         onDoubleClick={() => {
                           setSelectedBatchId(b._id);
-                          setView("lines");
+                          setActionLoadingMessage({
+                            message: "Opening Voucher Line Journal...",
+                            submessage: `Querying line entries and balance equilibrium for journal ${batchNum}...`,
+                          });
+                          setTimeout(() => {
+                            setView("lines");
+                            setActionLoadingMessage(null);
+                          }, 400);
                         }}
                         className={`border-b cursor-pointer transition-colors ${
                           isSelected ? d365.rowSelected : d365.rowHover
@@ -915,7 +944,14 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedBatchId(b._id);
-                              setView("lines");
+                              setActionLoadingMessage({
+                                message: "Opening Voucher Line Journal...",
+                                submessage: `Querying line entries and balance equilibrium for journal ${batchNum}...`,
+                              });
+                              setTimeout(() => {
+                                setView("lines");
+                                setActionLoadingMessage(null);
+                              }, 400);
                             }}
                             className="text-left font-mono font-bold hover:underline"
                           >
@@ -994,9 +1030,37 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
           <div className="flex items-center gap-1.5 opacity-90 text-[11px]">
             <span className="hover:underline cursor-pointer" onClick={() => setActiveTab("Overview")}>General ledger</span>
             <span>&gt;</span>
-            <span className="hover:underline cursor-pointer" onClick={() => setView("list")}>Journal entries</span>
+            <span
+              className="hover:underline cursor-pointer"
+              onClick={() => {
+                setActionLoadingMessage({
+                  message: "Returning to General Journals Register...",
+                  submessage: "Synchronizing journal batch headers and balances...",
+                });
+                setTimeout(() => {
+                  setView("list");
+                  setActionLoadingMessage(null);
+                }, 350);
+              }}
+            >
+              Journal entries
+            </span>
             <span>&gt;</span>
-            <span className="hover:underline cursor-pointer" onClick={() => setView("list")}>General journals</span>
+            <span
+              className="hover:underline cursor-pointer"
+              onClick={() => {
+                setActionLoadingMessage({
+                  message: "Returning to General Journals Register...",
+                  submessage: "Synchronizing journal batch headers and balances...",
+                });
+                setTimeout(() => {
+                  setView("list");
+                  setActionLoadingMessage(null);
+                }, 350);
+              }}
+            >
+              General journals
+            </span>
             <span>&gt;</span>
             <span className="font-bold underline">{selectedBatch?.batchId || selectedBatch?.voucherNumber}</span>
           </div>
@@ -1015,7 +1079,16 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
         <div className="flex items-center gap-1 flex-wrap">
           {/* Back to General journals */}
           <button
-            onClick={() => setView("list")}
+            onClick={() => {
+              setActionLoadingMessage({
+                message: "Returning to General Journals Register...",
+                submessage: "Synchronizing journal batch headers and balances...",
+              });
+              setTimeout(() => {
+                setView("list");
+                setActionLoadingMessage(null);
+              }, 350);
+            }}
             className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded font-bold border transition-all ${d365.ribbonBtnHover}`}
           >
             <ArrowLeft size={13} />
