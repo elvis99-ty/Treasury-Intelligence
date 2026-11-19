@@ -102,7 +102,7 @@ const OnboardingWizard = () => {
           ...liabilities.map(l => ({name : l.name, code : l.code})),
           ...assets.map(a => ({ name: a.name, code: a.code })),
         ],
-        balances: banks.map(b => ({ account: b.name, balance: b.balance })),
+        balances: banks.map(b => ({ name: b.name, account: b.name, balance: b.balance })),
         vendors: vendors.map(v => ({ name: v.name, balance: v.balance })),
         customers: customers.map(c => ({ name: c.name, balance: c.balance })),
         liabilities : liabilities.map(l => ({ name : l.name, balance : l.balance})),

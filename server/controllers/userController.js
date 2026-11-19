@@ -74,8 +74,8 @@ export const completeOnboarding = async (req, res) => {
 
     // --- 2. FORMAT ACCOUNTS WITH THEIR INITIAL BALANCES ---
     const formattedAccounts = (accounts || []).map(acc => {
-      // Look for a match in the starting funds based on the name
-      const fundMatch = allStartingFunds.find(f => f.name === acc.name);
+      // Look for a match in the starting funds based on the name or account field
+      const fundMatch = allStartingFunds.find(f => (f.name === acc.name || f.account === acc.name));
       
       return {
         user: userId,
