@@ -7,6 +7,7 @@ import {
 import GeneralJournal from './GeneralJournal';
 import ProfitLossReport from '../components/ProfitLossReport';
 import TrialBalance from '../components/TrialBalance';
+import CashBankManagement from '../components/CashBankManagement';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -96,10 +97,9 @@ const Dashboard = () => {
   if (!user) return null;
 
   const treasuryModules = [
+    { id: 'CashBank', label: 'Cash & Bank Management' },
     { id: 'Customers', label: 'All Customers' },
     { id: 'Vendors', label: 'All Vendors' },
-    { id: 'BankTrans', label: 'Bank Transaction' },
-    { id: 'BankReport', label: 'Bank Account Balance Report' },
     { id: 'Fiscal', label: 'Fiscal Calendar' },
     { id: 'LedgerCal', label: 'Ledger Calendar' },
     { id: 'Journal', label: 'General Journal' },
@@ -259,13 +259,20 @@ const Dashboard = () => {
               ) : overviewData ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   {/* Liquid Capital */}
-                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Liquid Capital</p>
+                  <div 
+                    onClick={() => setActiveTab('CashBank')}
+                    className={`p-6 rounded-[1.5rem] border cursor-pointer hover:border-blue-500/50 transition-all group ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}
+                    title="Open Cash and Bank Management"
+                  >
+                    <div className="flex items-center justify-between text-slate-500 mb-1">
+                      <p className="text-[10px] font-bold uppercase tracking-widest">Liquid Capital</p>
+                      <ChevronRight size={14} className="group-hover:translate-x-1 text-blue-500 transition-transform" />
+                    </div>
                     <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>
                       {balancesHidden ? '₦ ••••••' : `₦${(overviewData.liquidCapital || 0).toLocaleString()}`}
                     </p>
                     <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">
-                      Cash &amp; Bank Accounts
+                      Cash &amp; Bank Accounts →
                     </span>
                   </div>
 
@@ -394,13 +401,17 @@ const Dashboard = () => {
             </section>
           )}
 
+          {['CashBank', 'BankReport', 'BankTrans'].includes(activeTab) && (
+            <CashBankManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
+          )}
+
           {activeTab === 'Journal' && <GeneralJournal user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />}
           
           {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
           {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
           {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} />}
 
-          {!['Overview', 'Journal', 'Fiscal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
+          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Journal', 'Fiscal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>

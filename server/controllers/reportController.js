@@ -329,6 +329,84 @@ export const getAccounts = async (req, res) => {
   }
 };
 
+// CREATE A NEW LEDGER / BANK ACCOUNT ON THE FLY
+export const createAccount = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { accountName, category, initialBalance, accountCode, isBank } = req.body;
+
+    if (!accountName || !accountName.trim()) {
+      return res.status(400).json({ message: "Account name is required." });
+    }
+
+    const targetCategory = category || (isBank ? 'Asset' : 'Asset');
+
+    let code = accountCode?.trim();
+    if (!code) {
+      // Auto-assign next code in series
+      let prefix = '14'; // Default bank
+      if (targetCategory === 'Asset' && !isBank) prefix = '13';
+      if (targetCategory === 'Liability') prefix = '23';
+      if (targetCategory === 'Equity') prefix = '30';
+      if (targetCategory === 'Revenue') prefix = '40';
+      if (targetCategory === 'Expense') prefix = '50';
+
+      const existingInSeries = await Account.find({
+        user: userId,
+        accountCode: new RegExp(`^${prefix}`),
+      }).sort({ accountCode: -1 });
+
+      if (existingInSeries.length > 0) {
+        const highest = parseInt(existingInSeries[0].accountCode, 10);
+        code = (highest + 1).toString();
+      } else {
+        code = `${prefix}0001`;
+      }
+    }
+
+    const existing = await Account.findOne({ user: userId, accountCode: code });
+    if (existing) {
+      return res.status(400).json({ message: `Account code ${code} already exists.` });
+    }
+
+    const numBal = parseFloat(initialBalance) || 0;
+    const newAcc = new Account({
+      user: userId,
+      accountName: accountName.trim(),
+      accountCode: code,
+      category: targetCategory,
+      balance: numBal,
+      isSystemAccount: false,
+    });
+
+    await newAcc.save();
+
+    // If initial balance > 0, balance Equity so Trial Balance stays balanced
+    if (numBal > 0) {
+      const equityAcc = await Account.findOne({
+        user: userId,
+        accountCode: '310100',
+      });
+      if (equityAcc) {
+        if (targetCategory === 'Asset') {
+          equityAcc.balance = (equityAcc.balance || 0) + numBal;
+        } else if (targetCategory === 'Liability') {
+          equityAcc.balance = (equityAcc.balance || 0) - numBal;
+        }
+        await equityAcc.save();
+      }
+    }
+
+    res.status(201).json({
+      message: `Account ${newAcc.accountName} (${newAcc.accountCode}) created successfully.`,
+      account: newAcc,
+    });
+  } catch (error) {
+    console.error("Create Account Error:", error.message);
+    res.status(500).json({ message: "Failed to create account." });
+  }
+};
+
 // 5. DASHBOARD OVERVIEW COCKPIT (live ledger)
 export const getOverviewData = async (req, res) => {
   try {

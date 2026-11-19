@@ -301,3 +301,152 @@ export const postJournalEntry = async (req, res) => {
     res.status(500).json({ message: "Failed to post voucher to General Ledger." });
   }
 };
+
+// EXECUTE INTER-BANK TRANSFER (Dynamics 365 BKR Voucher)
+export const executeBankTransfer = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { sourceAccountId, destAccountId, amount, description, entryDate, fee } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (!numAmount || numAmount <= 0) {
+      return res.status(400).json({ message: "Transfer amount must be greater than zero." });
+    }
+
+    if (sourceAccountId === destAccountId) {
+      return res.status(400).json({ message: "Source and destination bank accounts cannot be the same." });
+    }
+
+    const sourceAccount = await Account.findOne({ _id: sourceAccountId, user: userId });
+    const destAccount = await Account.findOne({ _id: destAccountId, user: userId });
+
+    if (!sourceAccount || !destAccount) {
+      return res.status(404).json({ message: "One or both bank accounts could not be found." });
+    }
+
+    const numFee = parseFloat(fee) || 0;
+    const totalRequired = numAmount + numFee;
+
+    if ((sourceAccount.balance || 0) < totalRequired) {
+      return res.status(400).json({
+        message: `Insufficient funds in ${sourceAccount.accountName}. Available: ₦${(sourceAccount.balance || 0).toLocaleString()}, Required: ₦${totalRequired.toLocaleString()}`,
+      });
+    }
+
+    // Sequence voucher number
+    const count = await JournalEntry.countDocuments({ user: userId });
+    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+
+    const lines = [
+      {
+        date: entryDate ? new Date(entryDate) : new Date(),
+        voucherLineNumber: '1.0',
+        company: 'TI',
+        accountType: 'Bank',
+        account: destAccount._id,
+        accountCode: destAccount.accountCode,
+        accountName: destAccount.accountName,
+        category: 'Asset',
+        description: description || `Transfer in from ${sourceAccount.accountName}`,
+        debit: numAmount,
+        credit: 0,
+        offsetCompany: 'TI',
+        offsetAccountType: 'Bank',
+        offsetAccount: sourceAccount._id,
+        offsetAccountCode: sourceAccount.accountCode,
+        offsetAccountName: sourceAccount.accountName,
+        offsetCategory: 'Asset',
+      },
+    ];
+
+    let totalDebit = numAmount;
+    let totalCredit = 0;
+
+    // Optional transfer fee / NIP charge
+    if (numFee > 0) {
+      let feeAccount = await Account.findOne({
+        user: userId,
+        $or: [
+          { accountName: /Bank Charge/i },
+          { accountCode: '500003' }, // Tech/Operational expenses
+          { category: 'Expense' },
+        ],
+      });
+
+      if (feeAccount) {
+        lines.push({
+          date: entryDate ? new Date(entryDate) : new Date(),
+          voucherLineNumber: '2.0',
+          company: 'TI',
+          accountType: 'Ledger',
+          account: feeAccount._id,
+          accountCode: feeAccount.accountCode,
+          accountName: feeAccount.accountName,
+          category: 'Expense',
+          description: `Bank transfer fee / NIP charge (${sourceAccount.accountName})`,
+          debit: numFee,
+          credit: 0,
+          offsetCompany: 'TI',
+          offsetAccountType: 'Bank',
+          offsetAccount: sourceAccount._id,
+          offsetAccountCode: sourceAccount.accountCode,
+          offsetAccountName: sourceAccount.accountName,
+          offsetCategory: 'Asset',
+        });
+        totalDebit += numFee;
+      }
+    }
+
+    const journalEntry = new JournalEntry({
+      user: userId,
+      voucherNumber,
+      batchId,
+      name: 'BKR',
+      journalType: 'BKR',
+      description: description || `Bank Transfer: ${sourceAccount.accountName} → ${destAccount.accountName}`,
+      entryDate: entryDate ? new Date(entryDate) : new Date(),
+      fiscalPeriod: new Date().getMonth() + 1,
+      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      status: 'Posted',
+      postedAt: new Date(),
+      lines,
+      totalDebit,
+      totalCredit: 0,
+    });
+
+    await journalEntry.save();
+
+    // Update balances
+    destAccount.balance = (destAccount.balance || 0) + numAmount;
+    sourceAccount.balance = (sourceAccount.balance || 0) - totalRequired;
+    await destAccount.save();
+    await sourceAccount.save();
+
+    if (numFee > 0) {
+      let feeAccount = await Account.findOne({
+        user: userId,
+        $or: [
+          { accountName: /Bank Charge/i },
+          { accountCode: '500003' },
+          { category: 'Expense' },
+        ],
+      });
+      if (feeAccount) {
+        feeAccount.balance = (feeAccount.balance || 0) + numFee;
+        await feeAccount.save();
+      }
+    }
+
+    res.status(200).json({
+      message: `Bank transfer of ₦${numAmount.toLocaleString()} completed successfully.`,
+      voucher: journalEntry,
+      sourceAccount,
+      destAccount,
+    });
+  } catch (error) {
+    console.error("Bank Transfer Error:", error.message);
+    res.status(500).json({ message: "Failed to execute bank transfer." });
+  }
+};

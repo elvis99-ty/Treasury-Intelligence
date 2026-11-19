@@ -5,6 +5,7 @@ import {
   getTrialBalance,
   getAccountStatement,
   getAccounts,
+  createAccount,
   getOverviewData,
 } from '../controllers/reportController.js';
 
@@ -17,5 +18,6 @@ router.get('/profit-loss', getProfitAndLoss);
 router.get('/trial-balance', getTrialBalance);
 router.get('/statement/:accountId', getAccountStatement);
 router.get('/accounts', getAccounts);
+router.post('/accounts', createAccount);
 
 export default router;
