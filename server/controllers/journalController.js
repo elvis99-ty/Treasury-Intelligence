@@ -450,3 +450,171 @@ export const executeBankTransfer = async (req, res) => {
     res.status(500).json({ message: "Failed to execute bank transfer." });
   }
 };
+
+// EXECUTE CUSTOMER PAYMENT SETTLEMENT (D365 Accounts Receivable / CUST Voucher)
+export const executeCustomerPayment = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { customerAccountId, bankAccountId, amount, description, entryDate } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (!numAmount || numAmount <= 0) {
+      return res.status(400).json({ message: "Receipt amount must be greater than zero." });
+    }
+
+    const customerAccount = await Account.findOne({ _id: customerAccountId, user: userId });
+    const bankAccount = await Account.findOne({ _id: bankAccountId, user: userId });
+
+    if (!customerAccount || !bankAccount) {
+      return res.status(404).json({ message: "Customer or bank account could not be found." });
+    }
+
+    const count = await JournalEntry.countDocuments({ user: userId });
+    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+
+    const lines = [
+      {
+        date: entryDate ? new Date(entryDate) : new Date(),
+        voucherLineNumber: '1.0',
+        company: 'TI',
+        accountType: 'Bank',
+        account: bankAccount._id,
+        accountCode: bankAccount.accountCode,
+        accountName: bankAccount.accountName,
+        category: 'Asset',
+        description: description || `Payment received from customer: ${customerAccount.accountName}`,
+        debit: numAmount,
+        credit: 0,
+        offsetCompany: 'TI',
+        offsetAccountType: 'Customer',
+        offsetAccount: customerAccount._id,
+        offsetAccountCode: customerAccount.accountCode,
+        offsetAccountName: customerAccount.accountName,
+        offsetCategory: 'Asset',
+      },
+    ];
+
+    const journalEntry = new JournalEntry({
+      user: userId,
+      voucherNumber,
+      batchId,
+      name: 'GEN',
+      journalType: 'GEN',
+      description: description || `Customer Settlement: ${customerAccount.accountName} → ${bankAccount.accountName}`,
+      entryDate: entryDate ? new Date(entryDate) : new Date(),
+      fiscalPeriod: new Date().getMonth() + 1,
+      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      status: 'Posted',
+      postedAt: new Date(),
+      lines,
+      totalDebit: numAmount,
+      totalCredit: 0,
+    });
+
+    await journalEntry.save();
+
+    bankAccount.balance = (bankAccount.balance || 0) + numAmount;
+    customerAccount.balance = (customerAccount.balance || 0) - numAmount;
+    await bankAccount.save();
+    await customerAccount.save();
+
+    res.status(200).json({
+      message: `Payment receipt of ₦${numAmount.toLocaleString()} from ${customerAccount.accountName} posted successfully.`,
+      voucher: journalEntry,
+      customerAccount,
+      bankAccount,
+    });
+  } catch (error) {
+    console.error("Customer Payment Error:", error.message);
+    res.status(500).json({ message: "Failed to record customer payment." });
+  }
+};
+
+// EXECUTE VENDOR PAYMENT SETTLEMENT (D365 Accounts Payable / EXPCLM Voucher)
+export const executeVendorPayment = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { vendorAccountId, bankAccountId, amount, description, entryDate } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (!numAmount || numAmount <= 0) {
+      return res.status(400).json({ message: "Payment amount must be greater than zero." });
+    }
+
+    const vendorAccount = await Account.findOne({ _id: vendorAccountId, user: userId });
+    const bankAccount = await Account.findOne({ _id: bankAccountId, user: userId });
+
+    if (!vendorAccount || !bankAccount) {
+      return res.status(404).json({ message: "Vendor or bank account could not be found." });
+    }
+
+    if ((bankAccount.balance || 0) < numAmount) {
+      return res.status(400).json({
+        message: `Insufficient funds in ${bankAccount.accountName}. Available: ₦${(bankAccount.balance || 0).toLocaleString()}, Payment: ₦${numAmount.toLocaleString()}`,
+      });
+    }
+
+    const count = await JournalEntry.countDocuments({ user: userId });
+    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+
+    const lines = [
+      {
+        date: entryDate ? new Date(entryDate) : new Date(),
+        voucherLineNumber: '1.0',
+        company: 'TI',
+        accountType: 'Vendor',
+        account: vendorAccount._id,
+        accountCode: vendorAccount.accountCode,
+        accountName: vendorAccount.accountName,
+        category: 'Liability',
+        description: description || `Payment to vendor: ${vendorAccount.accountName}`,
+        debit: numAmount,
+        credit: 0,
+        offsetCompany: 'TI',
+        offsetAccountType: 'Bank',
+        offsetAccount: bankAccount._id,
+        offsetAccountCode: bankAccount.accountCode,
+        offsetAccountName: bankAccount.accountName,
+        offsetCategory: 'Asset',
+      },
+    ];
+
+    const journalEntry = new JournalEntry({
+      user: userId,
+      voucherNumber,
+      batchId,
+      name: 'EXPCLM',
+      journalType: 'EXPCLM',
+      description: description || `Vendor Settlement: ${vendorAccount.accountName} via ${bankAccount.accountName}`,
+      entryDate: entryDate ? new Date(entryDate) : new Date(),
+      fiscalPeriod: new Date().getMonth() + 1,
+      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      status: 'Posted',
+      postedAt: new Date(),
+      lines,
+      totalDebit: numAmount,
+      totalCredit: 0,
+    });
+
+    await journalEntry.save();
+
+    vendorAccount.balance = (vendorAccount.balance || 0) - numAmount;
+    bankAccount.balance = (bankAccount.balance || 0) - numAmount;
+    await vendorAccount.save();
+    await bankAccount.save();
+
+    res.status(200).json({
+      message: `Payment of ₦${numAmount.toLocaleString()} to ${vendorAccount.accountName} posted successfully.`,
+      voucher: journalEntry,
+      vendorAccount,
+      bankAccount,
+    });
+  } catch (error) {
+    console.error("Vendor Payment Error:", error.message);
+    res.status(500).json({ message: "Failed to record vendor payment." });
+  }
+};

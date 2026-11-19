@@ -8,6 +8,8 @@ import {
   deleteJournalEntry,
   postJournalEntry,
   executeBankTransfer,
+  executeCustomerPayment,
+  executeVendorPayment,
 } from '../controllers/journalController.js';
 
 const router = express.Router();
@@ -15,6 +17,8 @@ const router = express.Router();
 router.use(protect);
 
 router.post('/transfer', executeBankTransfer);
+router.post('/customer-payment', executeCustomerPayment);
+router.post('/vendor-payment', executeVendorPayment);
 router.get('/', getJournalEntries);
 router.get('/:id', getJournalEntryById);
 router.post('/', createJournalEntry);
