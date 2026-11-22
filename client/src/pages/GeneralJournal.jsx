@@ -16,16 +16,22 @@ import {
   Lock,
   Search,
   BookOpen,
+  Check,
+  X,
 } from "lucide-react";
 
-// Treasury Intelligence Personal Journal Catalog
+// Treasury Intelligence Personal Journal Catalog (Dynamics 365)
 const journalNamesCatalog = [
-  { code: "TINC", name: "Tech Income & Contract Revenue" },
+  { code: "GEN", name: "General Ledger Journal" },
   { code: "EXPCLM", name: "Expense Journal" },
+  { code: "CPV", name: "Payment Voucher / Cash Disbursement" },
+  { code: "BKR", name: "Bank Transfer & Movement" },
   { code: "SAL", name: "Salary & Employment Paycheck" },
-  { code: "BKR", name: "Bank Transfer & Liquidity" },
+  { code: "CALB", name: "Ecommerce & Wallet Movement" },
+  { code: "DSSP", name: "Direct Settlement & Distribution" },
+  { code: "CUST", name: "Customer Receipt & Claims" },
+  { code: "TINC", name: "Tech Income & Contract Revenue" },
   { code: "DEBT", name: "Personal Loans & Lending" },
-  { code: "GEN", name: "General Ledger & Adjustments" },
 ];
 
 const accountTypes = [
@@ -38,7 +44,7 @@ const accountTypes = [
   "Petty cash",
 ];
 
-const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
+const GeneralJournal = ({ user, setActiveTab, isDarkMode = true }) => {
   // View mode: 'list' (General journals table) | 'lines' (Voucher lines table)
   const [view, setView] = useState("list");
   const [batches, setBatches] = useState([]);
@@ -175,6 +181,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
   });
 
   // ── 3. ACTIONS: CREATE BATCH ──────────────────────────────────────────────
+  const getNextBatchNumber = () => {
+    const nextSeq = (batches.length + 1).toString().padStart(7, "0");
+    return `TI-${nextSeq}`;
+  };
+
   const handleSelectJournalName = (jn) => {
     setNewBatchName(jn.code);
     setNewBatchDesc(jn.name);
@@ -202,8 +213,8 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
       setIsCreatingNew(false);
       setNewBatchName("");
       setNewBatchDesc("");
-      showBanner("success", `Journal batch ${data.batchId || data.voucherNumber} created.`);
-      setView("lines");
+      showBanner("success", `Journal batch ${data.batchId || data.voucherNumber} created. Click Lines in the ribbon to enter transactions.`);
+      // Option A: Row stays in grid; user clicks Lines or Save at their own pace
     } catch (err) {
       showBanner("error", err.response?.data?.message || "Failed to create journal batch.");
     } finally {
@@ -512,7 +523,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
     tabActive: isDarkMode ? "border-[#0078d4] text-[#0078d4] font-bold" : "border-[#0078d4] text-[#0078d4] font-bold",
     gridHeader: isDarkMode ? "bg-[#1e1e1e] border-[#2e2e2e] text-slate-400" : "bg-[#f8f9fa] border-[#e9ecef] text-slate-600",
     rowHover: isDarkMode ? "hover:bg-[#2a2d2e]" : "hover:bg-[#f1f5f9]",
-    rowSelected: isDarkMode ? "bg-[#1e3a5f] border-l-4 border-l-[#0078d4]" : "bg-[#d0e4ff] border-l-4 border-l-[#0078d4]",
+    rowSelected: isDarkMode ? "bg-emerald-950/35 border-l-4 border-l-emerald-500" : "bg-[#d5e8d4] border-l-4 border-l-emerald-600",
     border: isDarkMode ? "border-[#333333]" : "border-[#e0e0e0]",
     bg: isDarkMode ? "bg-[#181818] text-slate-200" : "bg-white text-slate-900",
     input: isDarkMode ? "bg-[#282828] border-[#3a3a3a] text-white" : "bg-white border-[#d1d5db] text-slate-900",
@@ -569,7 +580,13 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
           <div className="flex items-center gap-1 flex-wrap">
             {/* Save */}
             <button
-              onClick={() => showBanner("success", "Journal register changes saved.")}
+              onClick={() => {
+                if (isCreatingNew) {
+                  handleCreateBatch();
+                } else {
+                  showBanner("success", "Journal register changes saved.");
+                }
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-all ${d365.ribbonBtnHover}`}
               title="Save (Ctrl+S)"
             >
@@ -581,6 +598,7 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
             <button
               onClick={() => {
                 setIsCreatingNew(true);
+                setShowNameDropdown(true);
                 setTimeout(() => nameInputRef.current?.focus(), 50);
               }}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded font-bold transition-all ${d365.ribbonBtnHover}`}
@@ -782,40 +800,64 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                 </tr>
               </thead>
               <tbody>
-                {/* ── INLINE NEW BATCH ROW (SCREENSHOT 1 LOOKUP STYLE) ── */}
+                {/* ── INLINE NEW BATCH ROW (SCREENSHOT 1 DYNAMICS 365 STYLE) ── */}
                 {isCreatingNew && (
-                  <tr className="border-b bg-emerald-500/10">
+                  <tr className="border-b bg-emerald-500/15 border-l-4 border-l-emerald-500">
                     <td className="px-3 py-2 text-center">
-                      <div className="w-3.5 h-3.5 mx-auto rounded-full border-2 border-emerald-500 bg-emerald-500" />
+                      <div className="w-4 h-4 mx-auto rounded-full border border-emerald-500 bg-emerald-600 flex items-center justify-center text-white shadow-sm">
+                        <Check size={10} strokeWidth={3} />
+                      </div>
                     </td>
 
-                    <td className="px-3 py-2 font-mono text-emerald-500 font-bold italic">
-                      [Auto: TI-002538...]
+                    {/* Real sequential batch number (NO 'Auto:' text!) */}
+                    <td className="px-3 py-2 font-mono font-bold text-blue-500">
+                      {getNextBatchNumber()}
                     </td>
 
-                    {/* Name column with typeahead dropdown popup (Screenshot 1) */}
+                    {/* Name column with combobox dropdown arrow + typeahead suggestions */}
                     <td className="px-3 py-2 relative">
-                      <div className="relative">
+                      <div className="relative flex items-center">
                         <input
                           ref={nameInputRef}
                           type="text"
-                          placeholder="Type code (e.g. bk, cp, sa)..."
+                          placeholder="Select Name..."
                           value={newBatchName}
                           onChange={(e) => {
                             setNewBatchName(e.target.value);
                             setShowNameDropdown(true);
                           }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              if (filteredJournalNames.length > 0 && showNameDropdown) {
+                                handleSelectJournalName(filteredJournalNames[0]);
+                              } else {
+                                handleCreateBatch();
+                              }
+                            } else if (e.key === "Escape") {
+                              setShowNameDropdown(false);
+                            }
+                          }}
                           onFocus={() => setShowNameDropdown(true)}
-                          className={`w-28 p-1 text-xs font-bold font-mono border rounded outline-none ${d365.input}`}
+                          className={`w-32 pr-6 p-1 text-xs font-bold font-mono border rounded outline-none ${d365.input}`}
                         />
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => setShowNameDropdown(!showNameDropdown)}
+                          className="absolute right-1 text-slate-400 hover:text-white p-0.5"
+                          title="List all journal types"
+                        >
+                          <ChevronDown size={14} />
+                        </button>
+
                         {/* Dropdown table matching Screenshot 1 */}
                         {showNameDropdown && (
                           <div
-                            className={`absolute left-0 top-full mt-1 w-72 max-h-56 overflow-y-auto border rounded-lg z-50 ${d365.dropdown}`}
+                            className={`absolute left-0 top-full mt-1 w-80 max-h-60 overflow-y-auto border rounded-lg shadow-2xl z-50 ${d365.dropdown}`}
                           >
                             <table className="w-full text-left border-collapse text-xs">
                               <thead>
-                                <tr className="border-b bg-slate-800/40 text-[10px] uppercase font-bold text-slate-400">
+                                <tr className="border-b bg-slate-800/60 text-[10px] uppercase font-bold text-slate-400 sticky top-0 backdrop-blur-md">
                                   <th className="p-2 font-mono">Name ⌵</th>
                                   <th className="p-2">Description</th>
                                 </tr>
@@ -832,9 +874,9 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                                     <tr
                                       key={jn.code}
                                       onClick={() => handleSelectJournalName(jn)}
-                                      className="border-b last:border-0 hover:bg-blue-600 hover:text-white cursor-pointer transition-colors"
+                                      className="border-b last:border-0 hover:bg-blue-600 hover:text-white cursor-pointer transition-colors group"
                                     >
-                                      <td className="p-2 font-mono font-bold">{jn.code}</td>
+                                      <td className="p-2 font-mono font-bold text-blue-400 group-hover:text-white">{jn.code}</td>
                                       <td className="p-2 truncate">{jn.name}</td>
                                     </tr>
                                   ))
@@ -853,36 +895,48 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                         placeholder="Voucher narrative / Description..."
                         value={newBatchDesc}
                         onChange={(e) => setNewBatchDesc(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            handleCreateBatch();
+                          }
+                        }}
                         className={`w-full p-1 text-xs border rounded outline-none ${d365.input}`}
                       />
                     </td>
 
                     <td className="px-3 py-2 text-center">
-                      <input type="checkbox" disabled className="rounded pointer-events-none" />
+                      <input type="checkbox" checked={false} readOnly className="rounded pointer-events-none opacity-40" />
                     </td>
-                    <td className="px-3 py-2 text-slate-400 text-[11px]">Today</td>
-                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
-                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
-                    <td className="px-3 py-2 text-slate-400">Admin</td>
-                    <td className="px-3 py-2 text-center"><input type="checkbox" disabled className="rounded" /></td>
-                    <td className="px-3 py-2"></td>
-                    <td className="px-3 py-2 font-bold text-blue-400">Admin</td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-1">
+                    <td className="px-3 py-2 text-slate-400 text-[11px]"></td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" checked={false} readOnly className="rounded pointer-events-none opacity-40" /></td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" checked={false} readOnly className="rounded pointer-events-none opacity-40" /></td>
+                    <td className="px-3 py-2 text-slate-400"></td>
+                    <td className="px-3 py-2 text-center"><input type="checkbox" checked={false} readOnly className="rounded pointer-events-none opacity-40" /></td>
+                    <td className="px-3 py-2 text-slate-400"></td>
+                    <td className="px-3 py-2 font-bold text-slate-300">{user?.fullName || "Admin"}</td>
+                    <td className="px-3 py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
                           onClick={handleCreateBatch}
                           disabled={actionLoading}
-                          className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold hover:bg-blue-500 transition-all"
+                          className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold text-xs hover:bg-blue-500 shadow-sm transition-all flex items-center gap-1"
+                          title="Save batch header (Enter)"
                         >
-                          Create
+                          <Save size={12} />
+                          <span>Save</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setIsCreatingNew(false)}
-                          className="px-2 py-0.5 rounded border text-slate-400 hover:text-white"
+                          onClick={() => {
+                            setIsCreatingNew(false);
+                            setNewBatchName("");
+                            setNewBatchDesc("");
+                          }}
+                          className="px-2 py-1 rounded border text-slate-400 hover:text-white text-xs"
+                          title="Cancel"
                         >
-                          Cancel
+                          <X size={12} />
                         </button>
                       </div>
                     </td>
@@ -929,11 +983,11 @@ const GeneralJournal = ({ setActiveTab, isDarkMode = true }) => {
                       >
                         <td className="px-3 py-2 text-center">
                           <div
-                            className={`w-3.5 h-3.5 mx-auto rounded-full border flex items-center justify-center ${
-                              isSelected ? "border-[#0078d4] bg-[#0078d4]" : "border-slate-400"
+                            className={`w-4 h-4 mx-auto rounded-full border flex items-center justify-center ${
+                              isSelected ? "border-emerald-500 bg-emerald-600 text-white shadow-sm" : "border-slate-400"
                             }`}
                           >
-                            {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            {isSelected && <Check size={10} strokeWidth={3} />}
                           </div>
                         </td>
 
