@@ -270,8 +270,9 @@ const OnboardingWizard = () => {
               
               <button 
                 onClick={step === 7 ? handleActivate : () => setStep(step + 1)}
-                disabled={(step === 1 && stepInfo.list.length === 0) || isActivating}
-                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20 disabled:opacity-20"
+                disabled={([1, 2, 3].includes(step) && stepInfo.list.length === 0) || isActivating}
+                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20 disabled:opacity-20 disabled:cursor-not-allowed"
+                title={[1, 2, 3].includes(step) && stepInfo.list.length === 0 ? `Add at least one entry in ${stepInfo.title} before proceeding` : ''}
               >
                 {isActivating ? (
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
