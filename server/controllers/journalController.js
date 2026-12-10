@@ -25,16 +25,39 @@ const applyBalanceImpact = (account, debit, credit) => {
   }
 };
 
+// Helper to safely extract ObjectId whether raw or populated
+const extractObjectId = (val) => {
+  if (!val) return null;
+  if (typeof val === 'object' && val._id) return val._id;
+  return val;
+};
+
+// Helper to compute next strictly increasing sequence number for a user
+const getNextSequenceNumber = async (userId) => {
+  const entries = await JournalEntry.find({ user: userId }).select('batchId voucherNumber').lean();
+  let maxSeq = entries.length;
+  for (const e of entries) {
+    const match = String(e.batchId || e.voucherNumber || '').match(/(\d+)$/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxSeq) maxSeq = n;
+    }
+  }
+  return (maxSeq + 1).toString().padStart(7, '0');
+};
+
 // Helper to format line object
 const formatLineObject = (line) => {
   const debit = parseFloat(line.debit) || 0;
   const credit = parseFloat(line.credit) || 0;
+  const accountId = extractObjectId(line.accountId || line.account);
+  const offsetAccountId = extractObjectId(line.offsetAccountId || line.offsetAccount);
   return {
     date: line.date ? new Date(line.date) : new Date(),
     voucherLineNumber: line.voucherLineNumber || '',
     company: line.company || 'TI',
     accountType: line.accountType || 'Ledger',
-    account: line.accountId || line.account,
+    account: accountId,
     accountCode: line.accountCode,
     accountName: line.accountName,
     category: line.category || 'Asset',
@@ -43,7 +66,7 @@ const formatLineObject = (line) => {
     credit,
     offsetCompany: line.offsetCompany || 'TI',
     offsetAccountType: line.offsetAccountType || 'Ledger',
-    offsetAccount: line.offsetAccountId || line.offsetAccount || null,
+    offsetAccount: offsetAccountId || null,
     offsetAccountCode: line.offsetAccountCode || '',
     offsetAccountName: line.offsetAccountName || '',
     offsetCategory: line.offsetCategory || '',
@@ -108,23 +131,12 @@ export const createJournalEntry = async (req, res) => {
     const userId = req.user._id;
     const { journalType, description, entryDate, fiscalPeriod, fiscalYear, lines, batchId: userBatchId, name } = req.body;
 
-    const count = await JournalEntry.countDocuments({ user: userId });
-    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const nextSeq = await getNextSequenceNumber(userId);
     const voucherNumber = `TI-V-${nextSeq}`;
     const batchId = userBatchId || `TI-${nextSeq}`;
 
-    let totalDebit = 0;
-    let totalCredit = 0;
-
-    const formattedLines = [];
-    if (Array.isArray(lines)) {
-      for (const line of lines) {
-        const fmt = formatLineObject(line);
-        totalDebit += fmt.debit;
-        totalCredit += fmt.credit;
-        formattedLines.push(fmt);
-      }
-    }
+    const formattedLines = Array.isArray(lines) ? lines.map((line) => formatLineObject(line)) : [];
+    const { effectiveDebit, effectiveCredit } = computeEffectiveTotals(formattedLines);
 
     const newEntry = new JournalEntry({
       user: userId,
@@ -133,13 +145,13 @@ export const createJournalEntry = async (req, res) => {
       journalType: name || journalType || 'GEN',
       description: description || '',
       entryDate: entryDate ? new Date(entryDate) : new Date(),
-      fiscalPeriod: fiscalPeriod || 1,
+      fiscalPeriod: fiscalPeriod || new Date().getMonth() + 1,
       fiscalYear: fiscalYear || '2026-2027',
       status: 'Draft',
       modifiedBy: req.user.fullName || 'Admin',
       lines: formattedLines,
-      totalDebit,
-      totalCredit,
+      totalDebit: effectiveDebit,
+      totalCredit: effectiveCredit,
     });
 
     await newEntry.save();
@@ -171,20 +183,26 @@ export const updateJournalEntry = async (req, res) => {
     if (entryDate) entry.entryDate = new Date(entryDate);
     if (fiscalPeriod) entry.fiscalPeriod = fiscalPeriod;
     if (fiscalYear) entry.fiscalYear = fiscalYear;
+    entry.modifiedBy = req.user.fullName || entry.modifiedBy || 'Admin';
 
     if (Array.isArray(lines)) {
-      let totalDebit = 0;
-      let totalCredit = 0;
-      const formattedLines = lines.map((line) => {
-        const fmt = formatLineObject(line);
-        totalDebit += fmt.debit;
-        totalCredit += fmt.credit;
-        return fmt;
-      });
+      // Validate lines that have an amount also have a valid primary account
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const accId = extractObjectId(l.accountId || l.account);
+        if (!accId || !l.accountCode) {
+          return res.status(400).json({
+            message: `Line ${i + 1} is missing a valid primary account. Please select an account from the list.`,
+          });
+        }
+      }
+
+      const formattedLines = lines.map((line) => formatLineObject(line));
+      const { effectiveDebit, effectiveCredit } = computeEffectiveTotals(formattedLines);
 
       entry.lines = formattedLines;
-      entry.totalDebit = totalDebit;
-      entry.totalCredit = totalCredit;
+      entry.totalDebit = effectiveDebit;
+      entry.totalCredit = effectiveCredit;
     }
 
     await entry.save();
@@ -258,47 +276,160 @@ export const postJournalEntry = async (req, res) => {
       return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
     }
 
-    // Apply balance impact for all lines and offset accounts
-    for (const line of entry.lines) {
-      // 1. Primary Account Impact
-      const account = await Account.findOne({ _id: line.account, user: userId });
-      if (!account) {
-        return res.status(404).json({ message: `Account code ${line.accountCode} not found in Chart of Accounts.` });
+    // Pre-validate ALL primary & offset accounts BEFORE mutating any balance
+    const accountCache = new Map();
+    const resolveAccount = async (id, code, label) => {
+      const key = id ? String(id) : `code:${code}`;
+      if (accountCache.has(key)) return accountCache.get(key);
+      const query = id ? { _id: id, user: userId } : { accountCode: code, user: userId };
+      const acc = await Account.findOne(query);
+      if (!acc) {
+        throw new Error(`${label} (${code || id}) not found in Chart of Accounts.`);
       }
+      accountCache.set(String(acc._id), acc);
+      accountCache.set(`code:${acc.accountCode}`, acc);
+      return acc;
+    };
+
+    const postingPlan = [];
+    for (let i = 0; i < entry.lines.length; i++) {
+      const line = entry.lines[i];
       const debit = Number(line.debit) || 0;
       const credit = Number(line.credit) || 0;
-      applyBalanceImpact(account, debit, credit);
-      await account.save();
+      if (debit <= 0 && credit <= 0) {
+        return res.status(400).json({ message: `Line ${i + 1} must have a Debit or Credit amount greater than zero.` });
+      }
+      if (debit > 0 && credit > 0) {
+        return res.status(400).json({ message: `Line ${i + 1} cannot have both Debit and Credit populated.` });
+      }
 
-      // 2. Offset Account Impact (if configured)
+      let primaryAcc;
+      try {
+        primaryAcc = await resolveAccount(line.account, line.accountCode, `Line ${i + 1} Account`);
+      } catch (e) {
+        return res.status(404).json({ message: e.message });
+      }
+
+      let offsetAcc = null;
       if (line.offsetAccount || line.offsetAccountCode) {
-        const offsetAccQuery = line.offsetAccount
-          ? { _id: line.offsetAccount, user: userId }
-          : { accountCode: line.offsetAccountCode, user: userId };
-
-        const offsetAccount = await Account.findOne(offsetAccQuery);
-        if (offsetAccount) {
-          // Offset receives the mirror opposite: if primary has debit, offset has credit; and vice versa
-          const offsetDebit = credit;
-          const offsetCredit = debit;
-          applyBalanceImpact(offsetAccount, offsetDebit, offsetCredit);
-          await offsetAccount.save();
+        try {
+          offsetAcc = await resolveAccount(line.offsetAccount, line.offsetAccountCode, `Line ${i + 1} Offset Account`);
+        } catch (e) {
+          return res.status(404).json({ message: e.message });
         }
+        if (String(primaryAcc._id) === String(offsetAcc._id)) {
+          return res.status(400).json({
+            message: `Line ${i + 1}: Account and Offset Account cannot be the same (${primaryAcc.accountCode} - ${primaryAcc.accountName}).`,
+          });
+        }
+      }
+
+      postingPlan.push({ primaryAcc, offsetAcc, debit, credit });
+    }
+
+    // Apply all balance impacts cleanly (handles multiple lines touching the same account via shared cache)
+    const modifiedAccounts = new Set();
+    for (const step of postingPlan) {
+      applyBalanceImpact(step.primaryAcc, step.debit, step.credit);
+      modifiedAccounts.add(step.primaryAcc);
+
+      if (step.offsetAcc) {
+        // Offset receives the mirror opposite
+        applyBalanceImpact(step.offsetAcc, step.credit, step.debit);
+        modifiedAccounts.add(step.offsetAcc);
       }
     }
 
-    // Mark as posted and seal the record
+    for (const acc of modifiedAccounts) {
+      await acc.save();
+    }
+
+    // Mark as posted and seal the record with effective totals
+    entry.totalDebit = effectiveDebit;
+    entry.totalCredit = effectiveCredit;
     entry.status = 'Posted';
     entry.postedAt = new Date();
+    entry.modifiedBy = req.user.fullName || entry.modifiedBy || 'Admin';
     await entry.save();
 
     res.status(200).json({
-      message: `Voucher ${entry.voucherNumber} successfully posted to General Ledger.`,
+      message: `Voucher ${entry.batchId || entry.voucherNumber} successfully posted to General Ledger.`,
       entry,
     });
   } catch (error) {
     console.error("Posting Engine Error:", error.message);
     res.status(500).json({ message: "Failed to post voucher to General Ledger." });
+  }
+};
+
+// REVERSE A POSTED VOUCHER (Creates a mirrored Draft reversal batch for audit-safe correction)
+export const reverseJournalEntry = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const original = await JournalEntry.findOne({ _id: req.params.id, user: userId });
+
+    if (!original) {
+      return res.status(404).json({ message: "Original voucher not found." });
+    }
+
+    if (original.status !== 'Posted') {
+      return res.status(400).json({ message: "Only posted vouchers can be reversed. Draft vouchers can be edited or deleted directly." });
+    }
+
+    const nextSeq = await getNextSequenceNumber(userId);
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+
+    // Swap debit and credit on every line so posting this reversal cancels the original cleanly
+    const reversedLines = (original.lines || []).map((line, idx) => ({
+      date: new Date(),
+      voucherLineNumber: `${batchId}/${idx + 1}`,
+      company: line.company || 'TI',
+      accountType: line.accountType || 'Ledger',
+      account: extractObjectId(line.account),
+      accountCode: line.accountCode,
+      accountName: line.accountName,
+      category: line.category || 'Asset',
+      description: `Reversal of ${original.batchId || original.voucherNumber}: ${line.description || original.description || ''}`.trim(),
+      debit: Number(line.credit) || 0,
+      credit: Number(line.debit) || 0,
+      offsetCompany: line.offsetCompany || 'TI',
+      offsetAccountType: line.offsetAccountType || 'Ledger',
+      offsetAccount: extractObjectId(line.offsetAccount) || null,
+      offsetAccountCode: line.offsetAccountCode || '',
+      offsetAccountName: line.offsetAccountName || '',
+      offsetCategory: line.offsetCategory || '',
+    }));
+
+    const { effectiveDebit, effectiveCredit } = computeEffectiveTotals(reversedLines);
+
+    const reversalEntry = new JournalEntry({
+      user: userId,
+      batchId,
+      voucherNumber,
+      journalType: original.journalType || 'GEN',
+      description: `Reversal of ${original.batchId || original.voucherNumber} — ${original.description || ''}`.trim(),
+      entryDate: new Date(),
+      fiscalPeriod: new Date().getMonth() + 1,
+      fiscalYear: original.fiscalYear || '2026-2027',
+      status: 'Draft',
+      reversingEntry: true,
+      reversingDate: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
+      lines: reversedLines,
+      totalDebit: effectiveDebit,
+      totalCredit: effectiveCredit,
+    });
+
+    await reversalEntry.save();
+
+    res.status(201).json({
+      message: `Reversal draft ${batchId} created for ${original.batchId || original.voucherNumber}. Review and post to complete reversal.`,
+      entry: reversalEntry,
+    });
+  } catch (error) {
+    console.error("Reverse Voucher Error:", error.message);
+    res.status(500).json({ message: "Failed to create reversal voucher." });
   }
 };
 

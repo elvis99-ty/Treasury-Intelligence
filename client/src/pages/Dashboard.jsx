@@ -430,7 +430,14 @@ const Dashboard = () => {
             <VendorsManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
           )}
 
-          {activeTab === 'Journal' && <GeneralJournal user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />}
+          {activeTab === 'Journal' && (
+            <GeneralJournal
+              user={user}
+              isDarkMode={isDarkMode}
+              setActiveTab={setActiveTab}
+              balancesHidden={balancesHidden}
+            />
+          )}
           
           {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
           {activeTab === 'LedgerCal' && <LedgerCalendar user={user} isDarkMode={isDarkMode} />}

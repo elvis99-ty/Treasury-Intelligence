@@ -7,6 +7,7 @@ import {
   updateJournalEntry,
   deleteJournalEntry,
   postJournalEntry,
+  reverseJournalEntry,
   executeBankTransfer,
   executeCustomerPayment,
   executeVendorPayment,
@@ -25,5 +26,6 @@ router.post('/', createJournalEntry);
 router.put('/:id', updateJournalEntry);
 router.delete('/:id', deleteJournalEntry);
 router.post('/:id/post', postJournalEntry);
+router.post('/:id/reverse', reverseJournalEntry);
 
 export default router;
