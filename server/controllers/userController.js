@@ -7,31 +7,62 @@ export const getDashboardData = async (req, res) => {
     const userId = req.user._id;
     const userEmail = req.user.email;
 
-    // 1. Fetch REAL status from PostgreSQL
-    const pgResult = await pool.query(
-      "SELECT is_onboarded, treasury_data FROM users WHERE LOWER(email) = LOWER($1)",
-      [userEmail]
-    );
+    // 1. Primary Source of Truth: MongoDB Atlas (User + Live Chart of Accounts)
+    const [mongoUser, accounts] = await Promise.all([
+      User.findById(userId).select('fullName email isOnboarded nodeConfiguration').lean(),
+      Account.find({ user: userId }).sort({ accountCode: 1 }).lean(),
+    ]);
 
-    const userRow = pgResult.rows[0];
-    const vault = userRow?.treasury_data || {};
+    let isOnboarded = Boolean(mongoUser?.isOnboarded);
+    let vault = null;
 
-    // 2. Fetch Account Count from MongoDB
-    const mongoAccountCount = await Account.countDocuments({ user: userId });
+    // 2. Optional PostgreSQL Vault Sync (local dev or when DATABASE_URL is configured)
+    if (pool) {
+      try {
+        const pgResult = await pool.query(
+          "SELECT is_onboarded, treasury_data FROM users WHERE LOWER(email) = LOWER($1)",
+          [userEmail]
+        );
+        const userRow = pgResult.rows[0];
+        if (userRow) {
+          isOnboarded = isOnboarded || Boolean(userRow.is_onboarded);
+          vault = userRow.treasury_data || null;
+        }
+      } catch (pgErr) {
+        console.warn("⚠️ PostgreSQL read skipped (using MongoDB primary):", pgErr.message);
+      }
+    }
+
+    // Build structured live lists directly from MongoDB Chart of Accounts
+    const formatAcc = (a) => ({
+      _id: a._id,
+      name: a.accountName,
+      account: a.accountName,
+      code: a.accountCode,
+      balance: Number(a.balance) || 0,
+      category: a.category,
+    });
+
+    const banks = accounts.filter((a) => String(a.accountCode).startsWith('14')).map(formatAcc);
+    const assets = accounts.filter((a) => String(a.accountCode).startsWith('13')).map(formatAcc);
+    const customers = accounts.filter((a) => String(a.accountCode).startsWith('17')).map(formatAcc);
+    const vendors = accounts.filter((a) => String(a.accountCode).startsWith('21')).map(formatAcc);
+    const liabilities = accounts.filter((a) => String(a.accountCode).startsWith('23')).map(formatAcc);
+    const revenue = accounts.filter((a) => a.category === 'Revenue' || String(a.accountCode).startsWith('4')).map(formatAcc);
+    const expense = accounts.filter((a) => a.category === 'Expense' || String(a.accountCode).startsWith('5')).map(formatAcc);
 
     res.status(200).json({
-      fullName: req.user.fullName,
+      fullName: mongoUser?.fullName || req.user.fullName,
       email: userEmail,
-      // CRITICAL: Use the DB value, not a hardcoded 'true'
-      isOnboarded: userRow?.is_onboarded || false, 
-      banks: vault.balances || [],
-      assets: vault.assets || [],
-      vendors: vault.vendors || [],
-      customers: vault.customers || [],
-      liabilities: vault.liabilities || [],
-      revenue : vault.revenue || [],
-      expense : vault.expense || [],
-      mongoAccountCount: mongoAccountCount
+      isOnboarded,
+      banks: banks.length > 0 ? banks : vault?.balances || [],
+      assets: assets.length > 0 ? assets : vault?.assets || [],
+      vendors: vendors.length > 0 ? vendors : vault?.vendors || [],
+      customers: customers.length > 0 ? customers : vault?.customers || [],
+      liabilities: liabilities.length > 0 ? liabilities : vault?.liabilities || [],
+      revenue: revenue.length > 0 ? revenue : vault?.revenue || [],
+      expense: expense.length > 0 ? expense : vault?.expenses || vault?.expense || [],
+      mongoAccountCount: accounts.length,
     });
   } catch (error) {
     console.error("Dashboard Fetch Error:", error);
@@ -41,27 +72,26 @@ export const getDashboardData = async (req, res) => {
 
 export const completeOnboarding = async (req, res) => {
   try {
-    const userId = req.user._id; 
-    const userEmail = req.user.email; 
-    const { 
-      accounts, 
-      reportingCurrency, 
-      balances, // These are your Banks
-      vendors, 
-      customers, 
-      liabilities, 
-      assets, 
-      revenue, 
-      expenses 
+    const userId = req.user._id;
+    const userEmail = req.user.email;
+    const {
+      accounts,
+      reportingCurrency,
+      balances, // Banks
+      vendors,
+      customers,
+      liabilities,
+      assets,
+      revenue,
+      expenses,
     } = req.body;
 
     const checkUser = await User.findById(userId);
-    if (checkUser.isOnboarded) {
+    if (checkUser?.isOnboarded) {
       return res.status(400).json({ message: "Node is already activated." });
     }
 
     // --- 1. PREPARE THE DATA MAP ---
-    // We combine all the specific fund arrays into one list so we can find balances easily
     const allStartingFunds = [
       ...(balances || []),
       ...(vendors || []),
@@ -69,32 +99,29 @@ export const completeOnboarding = async (req, res) => {
       ...(liabilities || []),
       ...(assets || []),
       ...(revenue || []),
-      ...(expenses || [])
+      ...(expenses || []),
     ];
 
     // --- 2. FORMAT ACCOUNTS WITH THEIR INITIAL BALANCES ---
-    const formattedAccounts = (accounts || []).map(acc => {
-      // Look for a match in the starting funds based on the name or account field
-      const fundMatch = allStartingFunds.find(f => (f.name === acc.name || f.account === acc.name));
-      
+    const formattedAccounts = (accounts || []).map((acc) => {
+      const fundMatch = allStartingFunds.find((f) => f.name === acc.name || f.account === acc.name);
+
       return {
         user: userId,
         accountName: acc.name,
         accountCode: acc.code,
-        // CRITICAL: We inject the actual starting balance here
-        balance: fundMatch ? parseFloat(fundMatch.balance) : 0, 
+        balance: fundMatch ? parseFloat(fundMatch.balance) || 0 : 0,
         category:
-          acc.code.startsWith('1') ? 'Asset' :      // Banks, Customers, Fixed Assets
-          acc.code.startsWith('2') ? 'Liability' :  // Vendors, Loans
-          acc.code.startsWith('3') ? 'Equity' :     // Owners Equity
-          acc.code.startsWith('4') ? 'Revenue' :    // Salary, Sales
-          acc.code.startsWith('5') ? 'Expense' :    // Rent, Food, Clothes
+          acc.code.startsWith('1') ? 'Asset' :
+          acc.code.startsWith('2') ? 'Liability' :
+          acc.code.startsWith('3') ? 'Equity' :
+          acc.code.startsWith('4') ? 'Revenue' :
+          acc.code.startsWith('5') ? 'Expense' :
           'Other',
-        isSystemAccount: false 
+        isSystemAccount: false,
       };
     });
 
-    // Save to MongoDB (Your Live Ledger)
     // Compute Starting Equity to balance opening Trial Balance
     let totalStartingAssets = 0;
     let totalStartingLiabilities = 0;
@@ -106,8 +133,7 @@ export const completeOnboarding = async (req, res) => {
 
     const startingNetWorth = totalStartingAssets - totalStartingLiabilities;
 
-    // Automatically seed core Equity accounts if not present
-    const hasEquity = formattedAccounts.some(a => a.category === 'Equity' || a.accountCode.startsWith('3'));
+    const hasEquity = formattedAccounts.some((a) => a.category === 'Equity' || a.accountCode.startsWith('3'));
     if (!hasEquity) {
       formattedAccounts.push({
         user: userId,
@@ -129,44 +155,50 @@ export const completeOnboarding = async (req, res) => {
 
     await Account.insertMany(formattedAccounts);
 
-    // --- 3. SYNC TO POSTGRES (Your Security Vault) ---
-    const treasuryData = {
-      balances: balances || [],
-      vendors: vendors || [],
-      customers: customers || [],
-      liabilities: liabilities || [],
-      assets: assets || [],
-      revenue: revenue || [],
-      expenses: expenses || [],
-      currency: reportingCurrency || 'NGN'
-    };
-
-    const pgQuery = `
-      UPDATE users
-      SET treasury_data = $1, is_onboarded = true
-      WHERE LOWER(email) = LOWER($2)
-      RETURNING *;
-    `;
-    await pool.query(pgQuery, [JSON.stringify(treasuryData), userEmail]);
-
-    // --- 4. FINALIZE USER STATE ---
+    // --- 3. FINALIZE USER STATE IN MONGODB (PRIMARY) ---
     const updatedUser = await User.findByIdAndUpdate(
       userId,
-      { 
-        isOnboarded: true, 
+      {
+        isOnboarded: true,
         'nodeConfiguration.reportingCurrency': reportingCurrency || 'NGN',
-        'nodeConfiguration.fiscalYearStartMonth': 4 
+        'nodeConfiguration.fiscalYearStartMonth': 4,
       },
       { new: true }
-    ).select("-password");
+    );
 
-    res.status(200).json({ 
-      message: "Node activated. Ledger and Vault synchronized.", 
-      user: updatedUser 
+    // --- 4. OPTIONAL SYNC TO POSTGRES VAULT ---
+    if (pool) {
+      try {
+        const treasuryData = {
+          balances: balances || [],
+          vendors: vendors || [],
+          customers: customers || [],
+          liabilities: liabilities || [],
+          assets: assets || [],
+          revenue: revenue || [],
+          expenses: expenses || [],
+          currency: reportingCurrency || 'NGN',
+        };
+
+        const pgQuery = `
+          UPDATE users
+          SET treasury_data = $1, is_onboarded = true
+          WHERE LOWER(email) = LOWER($2)
+          RETURNING *;
+        `;
+        await pool.query(pgQuery, [JSON.stringify(treasuryData), userEmail]);
+      } catch (pgErr) {
+        console.warn("⚠️ Optional PostgreSQL onboarding sync skipped:", pgErr.message);
+      }
+    }
+
+    res.status(200).json({
+      message: "Vault activated and opening balances calibrated.",
+      isOnboarded: updatedUser.isOnboarded,
+      accountCount: formattedAccounts.length,
     });
-
   } catch (error) {
-    console.error("Onboarding Error:", error);
-    res.status(500).json({ message: "Failed to initialize node configuration." });
+    console.error("Onboarding Engine Error:", error);
+    res.status(500).json({ message: "Database synchronization failed." });
   }
 };

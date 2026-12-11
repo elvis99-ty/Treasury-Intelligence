@@ -33,15 +33,17 @@ export const login = async (req, res) => {
       return res.status(400).json({ message: "Invalid terminal credentials." });
     }
 
-    // --- FETCH ONBOARDING STATUS FROM POSTGRES ---
-    let isOnboarded = user.isOnboarded || false;
-    try {
-      const pgUser = await pool.query('SELECT is_onboarded FROM users WHERE email = $1', [user.email]);
-      if (pgUser.rows.length > 0) {
-        isOnboarded = pgUser.rows[0].is_onboarded || false;
+    // --- FETCH ONBOARDING STATUS (MongoDB primary, optional Postgres sync) ---
+    let isOnboarded = Boolean(user.isOnboarded);
+    if (pool && !isOnboarded) {
+      try {
+        const pgUser = await pool.query('SELECT is_onboarded FROM users WHERE LOWER(email) = LOWER($1)', [user.email]);
+        if (pgUser.rows.length > 0 && pgUser.rows[0].is_onboarded) {
+          isOnboarded = true;
+        }
+      } catch (pgErr) {
+        console.warn("⚠️ Postgres status check warning:", pgErr.message);
       }
-    } catch (pgErr) {
-      console.warn("⚠️ Postgres status check warning:", pgErr.message);
     }
 
     res.status(200).json({
@@ -145,17 +147,19 @@ export const verifyOtp = async (req, res) => {
       return res.status(400).json({ message: "Security sequence has expired. Please request a new code." });
     }
 
-    // --- SYNC TO POSTGRES VAULT ---
-    try {
-      const pgQuery = `
-        INSERT INTO users (full_name, email, password)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (email) DO NOTHING
-        RETURNING id;
-      `;
-      await pool.query(pgQuery, [user.fullName, user.email, user.password]);
-    } catch (pgError) {
-      console.warn("Postgres Vault Sync Notice:", pgError.message);
+    // --- OPTIONAL SYNC TO POSTGRES VAULT ---
+    if (pool) {
+      try {
+        const pgQuery = `
+          INSERT INTO users (full_name, email, password)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (email) DO NOTHING
+          RETURNING id;
+        `;
+        await pool.query(pgQuery, [user.fullName, user.email, user.password]);
+      } catch (pgError) {
+        console.warn("Postgres Vault Sync Notice:", pgError.message);
+      }
     }
 
     user.isVerified = true;
@@ -240,11 +244,13 @@ export const resetPassword = async (req, res) => {
 
     const hashedNewPassword = await bcrypt.hash(newPassword, 10);
 
-    // --- SYNC PASSWORD UPDATE TO POSTGRES ---
-    try {
-      await pool.query('UPDATE users SET password = $1 WHERE LOWER(email) = LOWER($2)', [hashedNewPassword, user.email]);
-    } catch (pgErr) {
-      console.warn("Postgres password sync notice:", pgErr.message);
+    // --- OPTIONAL SYNC PASSWORD UPDATE TO POSTGRES ---
+    if (pool) {
+      try {
+        await pool.query('UPDATE users SET password = $1 WHERE LOWER(email) = LOWER($2)', [hashedNewPassword, user.email]);
+      } catch (pgErr) {
+        console.warn("Postgres password sync notice:", pgErr.message);
+      }
     }
 
     user.password = hashedNewPassword;

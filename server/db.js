@@ -5,25 +5,42 @@ dotenv.config();
 
 const { Pool } = pkg;
 
-const poolConfig = process.env.DATABASE_URL
-  ? { connectionString: process.env.DATABASE_URL }
-  : {
-      user: process.env.PGUSER || 'postgres',
-      host: process.env.PGHOST || 'localhost',
-      database: process.env.PGDATABASE || 'postgres',
-      password: process.env.PGPASSWORD || 'nwoguelvis',
-      port: process.env.PGPORT ? parseInt(process.env.PGPORT, 10) : 5432,
-    };
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+const hasExplicitPgConfig = Boolean(process.env.DATABASE_URL || process.env.PGHOST);
 
-const pool = new Pool(poolConfig);
+// In production (e.g. Render), PostgreSQL is optional and only enabled when DATABASE_URL or PGHOST is set.
+// Locally, keep existing local PostgreSQL vault support automatically.
+let pool = null;
 
-// This listener triggers the moment the first query or connection happens
-pool.on('connect', () => {
-  console.log('✅ PostgreSQL Vault Connected');
-});
+if (hasExplicitPgConfig || !isProduction) {
+  const poolConfig = process.env.DATABASE_URL
+    ? {
+        connectionString: process.env.DATABASE_URL,
+        ssl:
+          process.env.DATABASE_URL.includes('localhost') || process.env.DATABASE_URL.includes('127.0.0.1')
+            ? false
+            : { rejectUnauthorized: false },
+      }
+    : {
+        user: process.env.PGUSER || 'postgres',
+        host: process.env.PGHOST || 'localhost',
+        database: process.env.PGDATABASE || 'postgres',
+        password: process.env.PGPASSWORD || 'nwoguelvis',
+        port: process.env.PGPORT ? parseInt(process.env.PGPORT, 10) : 5432,
+        connectionTimeoutMillis: 3000,
+      };
 
-pool.on('error', (err) => {
-  console.error('❌ PostgreSQL Vault Background Error:', err.message);
-});
+  pool = new Pool(poolConfig);
+
+  pool.on('connect', () => {
+    console.log('✅ PostgreSQL Vault Connected');
+  });
+
+  pool.on('error', (err) => {
+    console.warn('⚠️ PostgreSQL Vault Background Notice:', err.message);
+  });
+} else {
+  console.log('ℹ️ Running in MongoDB Atlas primary mode (PostgreSQL vault not configured).');
+}
 
 export default pool;
