@@ -128,10 +128,14 @@ export const getProfitAndLoss = async (req, res) => {
   }
 };
 
-// 2. TRIAL BALANCE (D365 INTEGRITY CHECK)
+// 2. NET GENERAL LEDGER TRIAL BALANCE
 export const getTrialBalance = async (req, res) => {
   try {
     const userId = req.user._id;
+    const round2 = (n) => {
+      const val = Math.round((Number(n) || 0) * 100) / 100;
+      return Object.is(val, -0) ? 0 : val;
+    };
 
     // Fetch all accounts
     const accounts = await Account.find({ user: userId }).sort({ accountCode: 1 });
@@ -159,7 +163,7 @@ export const getTrialBalance = async (req, res) => {
           addMovement(line.accountCode, d, c);
         }
         if (line.offsetAccountCode) {
-          // Offset receives opposite
+          // Offset receives mirror opposite
           addMovement(line.offsetAccountCode, c, d);
         }
       }
@@ -167,10 +171,16 @@ export const getTrialBalance = async (req, res) => {
 
     let grandTotalDebit = 0;
     let grandTotalCredit = 0;
+    let totalOpening = 0;
+    let totalPeriodDebit = 0;
+    let totalPeriodCredit = 0;
 
     const trialBalanceRows = accounts.map((acc) => {
       const mov = movements[acc.accountCode] || { debit: 0, credit: 0 };
-      const currentBalance = Number(acc.balance) || 0;
+      const currentBalance = round2(acc.balance);
+      const periodDebit = round2(mov.debit);
+      const periodCredit = round2(mov.credit);
+      const periodNet = round2(periodDebit - periodCredit);
 
       let debitBalance = 0;
       let creditBalance = 0;
@@ -192,30 +202,52 @@ export const getTrialBalance = async (req, res) => {
         }
       }
 
+      const closingNet = round2(debitBalance - creditBalance);
+      const openingBalance = round2(closingNet - periodNet);
+
       grandTotalDebit += debitBalance;
       grandTotalCredit += creditBalance;
+      totalOpening += openingBalance;
+      totalPeriodDebit += periodDebit;
+      totalPeriodCredit += periodCredit;
 
       return {
         id: acc._id,
         accountCode: acc.accountCode,
         accountName: acc.accountName,
         category: acc.category,
-        periodDebit: mov.debit,
-        periodCredit: mov.credit,
-        debitBalance,
-        creditBalance,
+        openingBalance,
+        periodDebit,
+        periodCredit,
+        periodNet,
+        debitBalance: round2(debitBalance),
+        creditBalance: round2(creditBalance),
+        closingNet,
         netBalance: currentBalance,
       };
     });
 
-    const difference = Math.abs(grandTotalDebit - grandTotalCredit);
+    grandTotalDebit = round2(grandTotalDebit);
+    grandTotalCredit = round2(grandTotalCredit);
+    totalOpening = round2(totalOpening);
+    totalPeriodDebit = round2(totalPeriodDebit);
+    totalPeriodCredit = round2(totalPeriodCredit);
+
+    const totalNet = round2(grandTotalDebit - grandTotalCredit);
+    const totalPeriodNet = round2(totalPeriodDebit - totalPeriodCredit);
+    const difference = round2(Math.abs(totalNet));
     const isBalanced = difference < 0.01;
 
     res.status(200).json({
       rows: trialBalanceRows,
       totals: {
+        totalOpening,
+        totalPeriodDebit,
+        totalPeriodCredit,
+        totalPeriodNet,
         totalDebit: grandTotalDebit,
         totalCredit: grandTotalCredit,
+        totalNet,
         difference,
         isBalanced,
       },

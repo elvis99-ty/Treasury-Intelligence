@@ -442,7 +442,7 @@ const Dashboard = () => {
           {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
           {activeTab === 'LedgerCal' && <LedgerCalendar user={user} isDarkMode={isDarkMode} />}
           {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
-          {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} />}
+          {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} balancesHidden={balancesHidden} />}
 
           {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
