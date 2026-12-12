@@ -281,8 +281,10 @@ export const getAccountStatement = async (req, res) => {
       ],
     }).sort({ entryDate: 1 });
 
-    let runningBalance = 0;
-    const statementLines = [];
+    // First collect raw lines and compute total net movement so we can derive accurate opening balance
+    const rawLines = [];
+    let totalMovementImpact = 0;
+    const isDebitNormal = ['Asset', 'Expense'].includes(account.category);
 
     for (const entry of entries) {
       for (const line of entry.lines) {
@@ -292,47 +294,58 @@ export const getAccountStatement = async (req, res) => {
         if (isPrimary) {
           const debit = Number(line.debit) || 0;
           const credit = Number(line.credit) || 0;
+          const impact = isDebitNormal ? (debit - credit) : (credit - debit);
+          totalMovementImpact += impact;
 
-          if (['Asset', 'Expense'].includes(account.category)) {
-            runningBalance += (debit - credit);
-          } else {
-            runningBalance += (credit - debit);
-          }
-
-          statementLines.push({
+          rawLines.push({
+            entryId: entry._id,
             voucherNumber: line.voucherLineNumber || entry.voucherNumber,
             batchId: entry.batchId,
             journalType: entry.journalType,
             date: line.date || entry.entryDate,
             description: line.description || entry.description,
+            counterparty: line.offsetAccountName
+              ? `${line.offsetAccountCode} — ${line.offsetAccountName}`
+              : 'Multi-line Journal',
             debit,
             credit,
-            runningBalance,
+            impact,
           });
         } else if (isOffset) {
-          // Mirror opposite
           const debit = Number(line.credit) || 0;
           const credit = Number(line.debit) || 0;
+          const impact = isDebitNormal ? (debit - credit) : (credit - debit);
+          totalMovementImpact += impact;
 
-          if (['Asset', 'Expense'].includes(account.category)) {
-            runningBalance += (debit - credit);
-          } else {
-            runningBalance += (credit - debit);
-          }
-
-          statementLines.push({
+          rawLines.push({
+            entryId: entry._id,
             voucherNumber: line.voucherLineNumber || entry.voucherNumber,
             batchId: entry.batchId,
             journalType: entry.journalType,
             date: line.date || entry.entryDate,
-            description: `[Offset] ${line.description || entry.description}`,
+            description: line.description || entry.description,
+            counterparty: line.accountName
+              ? `${line.accountCode} — ${line.accountName}`
+              : 'General Ledger',
             debit,
             credit,
-            runningBalance,
+            impact,
           });
         }
       }
     }
+
+    const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const openingBalance = round2((Number(account.balance) || 0) - totalMovementImpact);
+    let runningBalance = openingBalance;
+
+    const statementLines = rawLines.map(({ impact, ...rest }) => {
+      runningBalance = round2(runningBalance + impact);
+      return {
+        ...rest,
+        runningBalance,
+      };
+    });
 
     res.status(200).json({
       account: {
@@ -340,7 +353,8 @@ export const getAccountStatement = async (req, res) => {
         code: account.accountCode,
         name: account.accountName,
         category: account.category,
-        currentBalance: account.balance,
+        openingBalance,
+        currentBalance: round2(account.balance),
       },
       transactions: statementLines,
     });
@@ -365,7 +379,7 @@ export const getAccounts = async (req, res) => {
 export const createAccount = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { accountName, category, initialBalance, accountCode, isBank } = req.body;
+    const { accountName, category, initialBalance, accountCode, isBank, accountPrefix } = req.body;
 
     if (!accountName || !accountName.trim()) {
       return res.status(400).json({ message: "Account name is required." });
@@ -376,12 +390,14 @@ export const createAccount = async (req, res) => {
     let code = accountCode?.trim();
     if (!code) {
       // Auto-assign next code in series
-      let prefix = '14'; // Default bank
-      if (targetCategory === 'Asset' && !isBank) prefix = '13';
-      if (targetCategory === 'Liability') prefix = '23';
-      if (targetCategory === 'Equity') prefix = '30';
-      if (targetCategory === 'Revenue') prefix = '40';
-      if (targetCategory === 'Expense') prefix = '50';
+      let prefix = accountPrefix?.trim() || '14'; // Default bank
+      if (!accountPrefix) {
+        if (targetCategory === 'Asset' && !isBank) prefix = '13';
+        if (targetCategory === 'Liability') prefix = '23';
+        if (targetCategory === 'Equity') prefix = '30';
+        if (targetCategory === 'Revenue') prefix = '40';
+        if (targetCategory === 'Expense') prefix = '50';
+      }
 
       const existingInSeries = await Account.find({
         user: userId,
@@ -402,6 +418,12 @@ export const createAccount = async (req, res) => {
     }
 
     const numBal = parseFloat(initialBalance) || 0;
+    const isBankAccount = Boolean(isBank) || (targetCategory === 'Asset' && String(code).startsWith('14'));
+    if (isBankAccount && numBal <= 0) {
+      return res.status(400).json({
+        message: "A bank account must have an opening balance greater than ₦0.00.",
+      });
+    }
     const newAcc = new Account({
       user: userId,
       accountName: accountName.trim(),

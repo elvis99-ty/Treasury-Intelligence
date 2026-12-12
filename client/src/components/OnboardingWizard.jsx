@@ -39,6 +39,9 @@ const OnboardingWizard = () => {
     
     // Convert balance to number safely
     const cleanBalance = parseFloat(currentBalance.replace(/,/g, '')) || 0;
+
+    // Step 1 (Bank Setup): a bank must always have a positive starting balance
+    if (step === 1 && cleanBalance <= 0) return;
     
     const entry = { 
       name: currentName.trim(),
@@ -239,21 +242,28 @@ const OnboardingWizard = () => {
                 
                 {stepInfo.hasBalance && (
                   <div>
-                    <label className="text-[10px] font-black uppercase tracking-widest opacity-40">Opening Balance (NGN)</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest opacity-40">
+                      Opening Balance (NGN){step === 1 ? ' *' : ''}
+                    </label>
                     <input 
                       type="text"
                       value={currentBalance}
                       onChange={(e) => setCurrentBalance(e.target.value)}
                       onKeyPress={(e) => e.key === 'Enter' && handleAddEntry()}
-                      placeholder="0.00"
+                      placeholder={step === 1 ? "Must be greater than 0.00" : "0.00"}
                       className={`w-full mt-2 p-4 rounded-xl text-sm font-bold border transition-all outline-none ${isDarkMode ? 'bg-white/5 border-white/10 focus:border-blue-500' : 'bg-white border-slate-200 focus:border-blue-600'}`}
                     />
+                    {step === 1 && (
+                      <p className="text-[10px] text-amber-400/80 mt-1.5 font-medium">
+                        Every bank account must have a balance greater than ₦0.00.
+                      </p>
+                    )}
                   </div>
                 )}
                 
                 <button 
                   onClick={handleAddEntry} 
-                  disabled={!currentName.trim()}
+                  disabled={!currentName.trim() || (step === 1 && !(parseFloat(currentBalance.replace(/,/g, '')) > 0))}
                   className="w-full bg-blue-600 text-white py-4 rounded-xl shadow-lg shadow-blue-600/20 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-blue-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Plus size={18} /> Add to Ledger

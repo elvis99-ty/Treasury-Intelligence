@@ -176,6 +176,15 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       return;
     }
 
+    const parsedBal = parseFloat(newBankBalance);
+    if (!parsedBal || parsedBal <= 0) {
+      setNewBankMessage({
+        type: 'error',
+        text: 'A bank account must have an opening balance greater than ₦0.00.',
+      });
+      return;
+    }
+
     setNewBankLoading(true);
     setNewBankMessage(null);
     setActionLoading({
@@ -186,7 +195,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
     try {
       const res = await API.post('/reports/accounts', {
         accountName: newBankName.trim(),
-        initialBalance: parseFloat(newBankBalance) || 0,
+        initialBalance: parsedBal,
         category: 'Asset',
         isBank: true,
       });
@@ -887,18 +896,23 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
               <div>
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  Opening Balance (₦)
+                  Opening Balance (₦) *
                 </label>
                 <input
                   type="number"
                   step="any"
+                  min="0.01"
+                  required
                   value={newBankBalance}
                   onChange={(e) => setNewBankBalance(e.target.value)}
-                  placeholder="0.00"
+                  placeholder="Enter starting balance (> 0.00)"
                   className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
                     isDarkMode ? 'bg-slate-900 border-slate-800 text-emerald-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-emerald-600 focus:border-blue-600'
                   }`}
                 />
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Every bank account must start with a balance greater than ₦0.00.
+                </p>
               </div>
 
               <div className="flex justify-end gap-3 pt-4">
@@ -911,8 +925,8 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                 </button>
                 <button
                   type="submit"
-                  disabled={newBankLoading || !newBankName.trim()}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 disabled:opacity-50 transition-all"
+                  disabled={newBankLoading || !newBankName.trim() || !(parseFloat(newBankBalance) > 0)}
+                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
                   {newBankLoading ? 'Registering...' : 'Register Vault Node'}
                 </button>
