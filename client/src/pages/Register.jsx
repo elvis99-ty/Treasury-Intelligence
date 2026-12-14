@@ -60,26 +60,35 @@ const Register = () => {
     try {
       const res = await API.post(`/auth/${endpoint}`, formData);
       if (!isLogin) {
-        localStorage.setItem('userInfo', JSON.stringify(res.data));
-        setMessage("Identity Confirmed. Initializing Security Node...");
+        setMessage("Account created! Preparing verification...");
         setTimeout(() => {
           clearOtp(); 
           setStep('otp');
           setLoading(false);
           setLoadingAction(null);
-          setMessage("Check your terminal for the verification code.");
-        }, 1200);
+          setMessage(
+            res.data?.message ||
+              "Check your email inbox (and spam folder) for the 6-digit verification code."
+          );
+        }, 1000);
       } else {
         localStorage.clear();
 
         localStorage.setItem('userInfo', JSON.stringify(res.data));
         setMessage("Access Granted. Initializing Session...");
         setTimeout(() => {
-            window.location.href = '/dashboard'; 
+            window.location.href = res.data?.isOnboarded ? '/dashboard' : '/dashboard/setup'; 
         }, 1200);
       }
     } catch (err) {
-      setMessage(err.response?.data?.message || "Action failed");
+      const serverMsg = err.response?.data?.message;
+      if (serverMsg) {
+        setMessage(serverMsg);
+      } else if (err.code === 'ERR_NETWORK' || !err.response) {
+        setMessage("Could not reach the server. It may be waking up — please wait 20 seconds and try again.");
+      } else {
+        setMessage("Registration could not be completed. Please try again.");
+      }
       setLoading(false);
       setLoadingAction(null);
     }
@@ -93,31 +102,30 @@ const Register = () => {
       submessage: "Validating one-time cryptographic code and unlocking financial vault...",
     });
     try {
-      await API.post(`/auth/verify-otp`, { 
+      const { data } = await API.post(`/auth/verify-otp`, { 
         email: formData.email, 
         otp: otp.join('') 
       });
 
-      setMessage("Account activated! Finalizing configuration...");
+      setMessage("Account activated! Launching onboarding wizard...");
 
       setTimeout(() => {
         clearOtp();
-        setStep('auth');
-        setIsLogin(true);
-        setOnboarded(true);
-        setMessage('');
-
-        // Persist onboarded status in localStorage
-        const stored = JSON.parse(localStorage.getItem('userInfo')) || {};
-        stored.isOnboarded = true;
-        localStorage.setItem('userInfo', JSON.stringify(stored));
-
-        // Redirect to dashboard after onboarding
-        window.location.href = '/dashboard';
-      }, 1500);
+        if (data?.token) {
+          localStorage.clear();
+          localStorage.setItem('userInfo', JSON.stringify(data));
+          window.location.href = data.isOnboarded ? '/dashboard' : '/dashboard/setup';
+        } else {
+          setStep('auth');
+          setIsLogin(true);
+          setLoading(false);
+          setLoadingAction(null);
+          setMessage("Account verified! Please sign in to start onboarding.");
+        }
+      }, 1200);
 
     } catch (err) {
-      setMessage("Invalid or expired code.");
+      setMessage(err.response?.data?.message || "Invalid or expired code.");
       setLoading(false);
       setLoadingAction(null);
     }

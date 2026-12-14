@@ -34,14 +34,24 @@ const allowedOrigins = [
   ...envOrigins,
 ];
 
+// Also allow this project's Vercel production & preview URLs automatically
+const allowedOriginPatterns = [
+  /^https:\/\/[a-z0-9-]*treasury-intelligence[a-z0-9-]*\.vercel\.app$/i,
+  /^https:\/\/[a-z0-9-]+-elvis99-tys-projects\.vercel\.app$/i,
+];
+
+const isOriginAllowed = (origin) => {
+  const cleanOrigin = normalizeOrigin(origin);
+  if (allowedOrigins.includes(cleanOrigin)) return true;
+  return allowedOriginPatterns.some((pattern) => pattern.test(cleanOrigin));
+};
+
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-    const cleanOrigin = normalizeOrigin(origin);
-    if (allowedOrigins.includes(cleanOrigin)) {
+    if (!origin || isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    return callback(new Error(`CORS policy: Access denied for origin ${cleanOrigin}.`));
+    return callback(new Error(`CORS policy: Access denied for origin ${normalizeOrigin(origin)}.`));
   },
   credentials: true,
 }));

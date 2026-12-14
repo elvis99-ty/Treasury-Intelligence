@@ -92,10 +92,13 @@ export const register = async (req, res) => {
     await newUser.save();
 
     // Dispatch verification code via email (and console fallback)
-    await sendOtpEmail(cleanEmail, otp, 'Node Verification');
+    const emailResult = await sendOtpEmail(cleanEmail, otp, 'Node Verification');
 
     res.status(201).json({
-      message: "Node initialized. Check your email or terminal for security sequence.",
+      message: emailResult.sent
+        ? "Account created! Check your email inbox (and spam folder) for your 6-digit verification code."
+        : "Account created! Email delivery is not configured on the server — contact admin for your 6-digit code.",
+      emailSent: Boolean(emailResult.sent),
     });
   } catch (error) {
     console.error("Registration Error:", error.message);
@@ -170,7 +173,12 @@ export const verifyOtp = async (req, res) => {
     await user.save();
 
     res.status(200).json({
-      message: "Node activated. Access terminal for login.",
+      message: "Node activated! Redirecting to onboarding setup...",
+      _id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      isOnboarded: Boolean(user.isOnboarded),
+      token: generateToken(user._id),
     });
   } catch (error) {
     console.error("Postgres Sync / Verification Error:", error.message);
