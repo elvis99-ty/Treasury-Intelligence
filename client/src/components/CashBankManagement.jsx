@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
 import LoadingScreen from './LoadingScreen';
+import Pagination from './Pagination';
 import { 
   Landmark, ArrowRightLeft, Plus, Download, RefreshCw, 
   Search, Eye, EyeOff, CheckCircle2, AlertTriangle, 
@@ -15,6 +16,9 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubTab, setSelectedSubTab] = useState('accounts'); // 'accounts' | 'transactions' | 'transfers'
+  const [sortMode, setSortMode] = useState('balance'); // 'balance' (Highest Balance First) | 'code'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   
   // Modals & Drawers
   const [transferModalOpen, setTransferModalOpen] = useState(false);
@@ -88,16 +92,33 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       .reduce((sum, b) => sum + (Number(b.balance) || 0), 0);
   }, [bankAccounts]);
 
-  // Filtered Banks for Grid
+  // Filtered & Sorted Banks for Grid
   const filteredBanks = useMemo(() => {
-    if (!searchTerm.trim()) return bankAccounts;
-    const term = searchTerm.toLowerCase();
-    return bankAccounts.filter(
-      (b) =>
-        b.accountName?.toLowerCase().includes(term) ||
-        b.accountCode?.toLowerCase().includes(term)
-    );
-  }, [bankAccounts, searchTerm]);
+    const term = searchTerm.trim().toLowerCase();
+    const matched = term
+      ? bankAccounts.filter(
+          (b) =>
+            b.accountName?.toLowerCase().includes(term) ||
+            b.accountCode?.toLowerCase().includes(term)
+        )
+      : [...bankAccounts];
+
+    if (sortMode === 'balance') {
+      matched.sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
+    } else {
+      matched.sort((a, b) => String(a.accountCode || '').localeCompare(String(b.accountCode || '')));
+    }
+    return matched;
+  }, [bankAccounts, searchTerm, sortMode]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, sortMode]);
+
+  const paginatedBanks = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredBanks.slice(start, start + pageSize);
+  }, [filteredBanks, currentPage, pageSize]);
 
   // Helper to classify institution type
   const getInstitutionType = (name) => {
@@ -471,13 +492,26 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       <div className={`rounded-2xl border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
         {/* Table Controls Header */}
         <div className={`p-4 border-b flex flex-wrap items-center justify-between gap-4 ${isDarkMode ? 'border-slate-800 bg-slate-900/80' : 'border-slate-100 bg-slate-50/50'}`}>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">
               Active Bank Accounts ({filteredBanks.length})
             </h2>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 font-bold">
-              Ledger 140-Series
-            </span>
+            <div className={`p-0.5 rounded-lg border flex items-center gap-0.5 text-[10px] font-bold ${isDarkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
+              <button
+                type="button"
+                onClick={() => setSortMode('balance')}
+                className={`px-2 py-1 rounded-md transition-all ${sortMode === 'balance' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Highest Balance
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode('code')}
+                className={`px-2 py-1 rounded-md transition-all ${sortMode === 'code' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Account Code
+              </button>
+            </div>
           </div>
 
           {/* Search Input */}
@@ -510,7 +544,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/40">
-              {filteredBanks.map((bank) => {
+              {paginatedBanks.map((bank) => {
                 const bal = Number(bank.balance) || 0;
                 const share = totalLiquid > 0 ? (bal / totalLiquid) * 100 : 0;
                 const inst = getInstitutionType(bank.accountName);
@@ -518,9 +552,11 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                 return (
                   <tr
                     key={bank._id}
-                    className={`transition-colors group ${
+                    onClick={() => openStatementDrawer(bank)}
+                    className={`transition-colors cursor-pointer group ${
                       isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-blue-50/40'
                     }`}
+                    title="Click to inspect bank statement"
                   >
                     {/* Code */}
                     <td className="py-3.5 px-5 font-mono font-bold text-blue-400">
@@ -573,7 +609,10 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                     <td className="py-3.5 px-5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
-                          onClick={() => openTransferModal(bank._id, '')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openTransferModal(bank._id, '');
+                          }}
                           className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
                             isDarkMode ? 'border-slate-800 hover:border-blue-500 hover:text-blue-400 text-slate-300' : 'border-slate-200 hover:border-blue-600 hover:text-blue-600 text-slate-700'
                           }`}
@@ -583,7 +622,10 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                         </button>
 
                         <button
-                          onClick={() => openStatementDrawer(bank)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openStatementDrawer(bank);
+                          }}
                           className={`p-1.5 rounded-lg border transition-all ${
                             isDarkMode ? 'border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white' : 'border-slate-200 hover:border-slate-300 text-slate-600'
                           }`}
@@ -599,6 +641,16 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredBanks.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="banks"
+          isDarkMode={isDarkMode}
+        />
       </div>
 
       {/* ============================================================ */}

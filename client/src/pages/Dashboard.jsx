@@ -6,12 +6,14 @@ import {
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
 import ProfitLossReport from '../components/ProfitLossReport';
+import BalanceSheet from '../components/BalanceSheet';
+import CashFlowStatement from '../components/CashFlowStatement';
 import TrialBalance from '../components/TrialBalance';
 import CashBankManagement from '../components/CashBankManagement';
 import CustomersManagement from '../components/CustomersManagement';
 import VendorsManagement from '../components/VendorsManagement';
-import FiscalCalendar from '../components/FiscalCalendar';
-import LedgerCalendar from '../components/LedgerCalendar';
+import FiscalPeriods from '../components/FiscalPeriods';
+import SettingsAndCOA from '../components/SettingsAndCOA';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -20,6 +22,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('Overview');
   const [isTreasuryOpen, setIsTreasuryOpen] = useState(false);
+  const [isReportsOpen, setIsReportsOpen] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [balancesHidden, setBalancesHidden] = useState(false);
   const [overviewData, setOverviewData] = useState(null);
@@ -117,10 +120,15 @@ const Dashboard = () => {
     { id: 'CashBank', label: 'Cash & Bank Management' },
     { id: 'Customers', label: 'All Customers' },
     { id: 'Vendors', label: 'All Vendors' },
-    { id: 'Fiscal', label: 'Fiscal Calendar' },
-    { id: 'LedgerCal', label: 'Ledger Calendar' },
+    { id: 'Fiscal', label: 'Fiscal Periods' },
     { id: 'Journal', label: 'General Journal' },
     { id: 'TrialBalance', label: 'Trial Balance' },
+  ];
+
+  const reportModules = [
+    { id: 'Analytics', label: 'Profit & Loss (P&L)' },
+    { id: 'BalanceSheet', label: 'Balance Sheet' },
+    { id: 'CashFlow', label: 'Cash Flow Statement' },
   ];
 
   const theme = {
@@ -134,10 +142,10 @@ const Dashboard = () => {
   };
 
   return (
-    <div className={`min-h-screen ${theme.bg} ${theme.text} font-sans flex overflow-hidden transition-colors duration-300`}>
+    <div className={`h-screen ${theme.bg} ${theme.text} font-sans flex overflow-hidden transition-colors duration-300`}>
       
-      {/* SIDEBAR */}
-      <aside className={`w-64 border-r ${theme.sidebar} flex flex-col shrink-0 transition-colors duration-300`}>
+      {/* SIDEBAR (Pinned to viewport height so Logout never gets pushed down) */}
+      <aside className={`w-64 h-full border-r ${theme.sidebar} flex flex-col shrink-0 transition-colors duration-300`}>
         <div className="p-6 flex items-center gap-3">
           <Logo size="sm" variant="full" isDarkMode={isDarkMode} />
         </div>
@@ -178,8 +186,41 @@ const Dashboard = () => {
             )}
           </div>
 
-          <NavItem isDarkMode={isDarkMode} icon={<BarChart3 size={18} />} label="P&L Analytics" active={activeTab === 'Analytics'} onClick={() => setActiveTab('Analytics')} />
-          <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="Node Settings" />
+          <div className="space-y-1">
+            <button
+              onClick={() => setIsReportsOpen(!isReportsOpen)}
+              className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${
+                isReportsOpen || ['Analytics', 'BalanceSheet', 'CashFlow'].includes(activeTab)
+                  ? isDarkMode
+                    ? 'text-white'
+                    : 'text-blue-600'
+                  : 'text-slate-500 hover:bg-blue-500/5'
+              }`}
+            >
+              <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider">
+                <BarChart3 size={18} />
+                Reports
+              </div>
+              {isReportsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+
+            {isReportsOpen && (
+              <div className={`ml-9 space-y-1 border-l ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} pl-2`}>
+                {reportModules.map((mod) => (
+                  <button
+                    key={mod.id}
+                    onClick={() => setActiveTab(mod.id)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                      activeTab === mod.id ? 'text-blue-500 bg-blue-500/5' : 'text-slate-500 hover:text-slate-400'
+                    }`}
+                  >
+                    {mod.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="COA & Settings" active={activeTab === 'Settings'} onClick={() => setActiveTab('Settings')} />
         </nav>
 
         <div className={`p-4 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
@@ -189,8 +230,8 @@ const Dashboard = () => {
         </div>
       </aside>
 
-      {/* MAIN CONTENT */}
-      <main className="flex-1 flex flex-col min-w-0">
+      {/* MAIN CONTENT (Scrolls independently inside viewport) */}
+      <main className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
         <header className={`h-20 border-b ${theme.header} flex items-center justify-between px-8 backdrop-blur-md sticky top-0 z-10 shrink-0 transition-colors duration-300`}>
           <div className="relative w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
@@ -439,12 +480,26 @@ const Dashboard = () => {
             />
           )}
           
-          {activeTab === 'Fiscal' && <FiscalCalendar user={user} isDarkMode={isDarkMode} />}
-          {activeTab === 'LedgerCal' && <LedgerCalendar user={user} isDarkMode={isDarkMode} />}
+          {['Fiscal', 'LedgerCal'].includes(activeTab) && (
+            <FiscalPeriods isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
+          )}
           {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
+          {activeTab === 'BalanceSheet' && (
+            <BalanceSheet isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
+          )}
+          {activeTab === 'CashFlow' && (
+            <CashFlowStatement isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
+          )}
           {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} balancesHidden={balancesHidden} />}
+          {activeTab === 'Settings' && (
+            <SettingsAndCOA
+              isDarkMode={isDarkMode}
+              balancesHidden={balancesHidden}
+              onUserUpdate={(updates) => setUser((prev) => ({ ...prev, ...updates }))}
+            />
+          )}
 
-          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'TrialBalance'].includes(activeTab) && (
+          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'BalanceSheet', 'CashFlow', 'TrialBalance', 'Settings'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>

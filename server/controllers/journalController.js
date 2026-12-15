@@ -1,6 +1,7 @@
 import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import User from '../models/User.js';
+import { assertPostingAllowed, resolveFiscalCoordinates } from '../utils/fiscalService.js';
 
 // Helper to apply balance impact according to standard accounting rules
 const applyBalanceImpact = (account, debit, credit) => {
@@ -137,6 +138,8 @@ export const createJournalEntry = async (req, res) => {
 
     const formattedLines = Array.isArray(lines) ? lines.map((line) => formatLineObject(line)) : [];
     const { effectiveDebit, effectiveCredit } = computeEffectiveTotals(formattedLines);
+    const resolvedDate = entryDate ? new Date(entryDate) : new Date();
+    const coords = resolveFiscalCoordinates(resolvedDate);
 
     const newEntry = new JournalEntry({
       user: userId,
@@ -144,9 +147,9 @@ export const createJournalEntry = async (req, res) => {
       voucherNumber,
       journalType: name || journalType || 'GEN',
       description: description || '',
-      entryDate: entryDate ? new Date(entryDate) : new Date(),
-      fiscalPeriod: fiscalPeriod || new Date().getMonth() + 1,
-      fiscalYear: fiscalYear || '2026-2027',
+      entryDate: resolvedDate,
+      fiscalPeriod: fiscalPeriod || coords.fiscalPeriod,
+      fiscalYear: fiscalYear || coords.fiscalYear,
       status: 'Draft',
       modifiedBy: req.user.fullName || 'Admin',
       lines: formattedLines,
@@ -274,6 +277,20 @@ export const postJournalEntry = async (req, res) => {
     const user = await User.findById(userId);
     if (user?.nodeConfiguration?.systemLock) {
       return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+
+    // Check Fiscal Period & General Journal Module Lock for entry date and every line date
+    try {
+      const headerCoords = await assertPostingAllowed(userId, entry.entryDate || new Date(), 'journal');
+      for (const line of entry.lines) {
+        if (line.date) {
+          await assertPostingAllowed(userId, line.date, 'journal');
+        }
+      }
+      entry.fiscalYear = headerCoords.fiscalYear;
+      entry.fiscalPeriod = headerCoords.fiscalPeriod;
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
     }
 
     // Pre-validate ALL primary & offset accounts BEFORE mutating any balance
@@ -464,9 +481,21 @@ export const executeBankTransfer = async (req, res) => {
       });
     }
 
+    // Check System Lock & Cash/Bank Fiscal Period Lock
+    const user = await User.findById(userId);
+    if (user?.nodeConfiguration?.systemLock) {
+      return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+    const txDate = entryDate ? new Date(entryDate) : new Date();
+    let coords;
+    try {
+      coords = await assertPostingAllowed(userId, txDate, 'cashBank');
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
+    }
+
     // Sequence voucher number
-    const count = await JournalEntry.countDocuments({ user: userId });
-    const nextSeq = (count + 1).toString().padStart(7, '0');
+    const nextSeq = await getNextSequenceNumber(userId);
     const voucherNumber = `TI-V-${nextSeq}`;
     const batchId = `TI-${nextSeq}`;
 
@@ -537,14 +566,15 @@ export const executeBankTransfer = async (req, res) => {
       name: 'BKR',
       journalType: 'BKR',
       description: description || `Bank Transfer: ${sourceAccount.accountName} → ${destAccount.accountName}`,
-      entryDate: entryDate ? new Date(entryDate) : new Date(),
-      fiscalPeriod: new Date().getMonth() + 1,
-      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      entryDate: txDate,
+      fiscalPeriod: coords.fiscalPeriod,
+      fiscalYear: coords.fiscalYear,
       status: 'Posted',
       postedAt: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
       lines,
       totalDebit,
-      totalCredit: 0,
+      totalCredit: totalDebit,
     });
 
     await journalEntry.save();
@@ -600,14 +630,26 @@ export const executeCustomerPayment = async (req, res) => {
       return res.status(404).json({ message: "Customer or bank account could not be found." });
     }
 
-    const count = await JournalEntry.countDocuments({ user: userId });
-    const nextSeq = (count + 1).toString().padStart(7, '0');
+    // Check System Lock & Customers Fiscal Period Lock
+    const user = await User.findById(userId);
+    if (user?.nodeConfiguration?.systemLock) {
+      return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+    const txDate = entryDate ? new Date(entryDate) : new Date();
+    let coords;
+    try {
+      coords = await assertPostingAllowed(userId, txDate, 'customers');
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
+    }
+
+    const nextSeq = await getNextSequenceNumber(userId);
     const voucherNumber = `TI-V-${nextSeq}`;
     const batchId = `TI-${nextSeq}`;
 
     const lines = [
       {
-        date: entryDate ? new Date(entryDate) : new Date(),
+        date: txDate,
         voucherLineNumber: '1.0',
         company: 'TI',
         accountType: 'Bank',
@@ -631,17 +673,18 @@ export const executeCustomerPayment = async (req, res) => {
       user: userId,
       voucherNumber,
       batchId,
-      name: 'GEN',
-      journalType: 'GEN',
+      name: 'CUST',
+      journalType: 'CUST',
       description: description || `Customer Settlement: ${customerAccount.accountName} → ${bankAccount.accountName}`,
-      entryDate: entryDate ? new Date(entryDate) : new Date(),
-      fiscalPeriod: new Date().getMonth() + 1,
-      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      entryDate: txDate,
+      fiscalPeriod: coords.fiscalPeriod,
+      fiscalYear: coords.fiscalYear,
       status: 'Posted',
       postedAt: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
       lines,
       totalDebit: numAmount,
-      totalCredit: 0,
+      totalCredit: numAmount,
     });
 
     await journalEntry.save();
@@ -687,14 +730,26 @@ export const executeVendorPayment = async (req, res) => {
       });
     }
 
-    const count = await JournalEntry.countDocuments({ user: userId });
-    const nextSeq = (count + 1).toString().padStart(7, '0');
+    // Check System Lock & Vendors Fiscal Period Lock
+    const user = await User.findById(userId);
+    if (user?.nodeConfiguration?.systemLock) {
+      return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+    const txDate = entryDate ? new Date(entryDate) : new Date();
+    let coords;
+    try {
+      coords = await assertPostingAllowed(userId, txDate, 'vendors');
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
+    }
+
+    const nextSeq = await getNextSequenceNumber(userId);
     const voucherNumber = `TI-V-${nextSeq}`;
     const batchId = `TI-${nextSeq}`;
 
     const lines = [
       {
-        date: entryDate ? new Date(entryDate) : new Date(),
+        date: txDate,
         voucherLineNumber: '1.0',
         company: 'TI',
         accountType: 'Vendor',
@@ -721,14 +776,15 @@ export const executeVendorPayment = async (req, res) => {
       name: 'EXPCLM',
       journalType: 'EXPCLM',
       description: description || `Vendor Settlement: ${vendorAccount.accountName} via ${bankAccount.accountName}`,
-      entryDate: entryDate ? new Date(entryDate) : new Date(),
-      fiscalPeriod: new Date().getMonth() + 1,
-      fiscalYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      entryDate: txDate,
+      fiscalPeriod: coords.fiscalPeriod,
+      fiscalYear: coords.fiscalYear,
       status: 'Posted',
       postedAt: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
       lines,
       totalDebit: numAmount,
-      totalCredit: 0,
+      totalCredit: numAmount,
     });
 
     await journalEntry.save();

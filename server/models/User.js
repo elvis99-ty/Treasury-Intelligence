@@ -31,10 +31,10 @@ const userSchema = new mongoose.Schema({
             type: String, 
             default: 'NGN' 
         },
-        // Using 4 for April (Month index or number)
-        fiscalYearStartMonth: { 
-            type: Number, 
-            default: 4 
+        // Using 1 for January (Period 1 = January ... Period 12 = December)
+        fiscalYearStartMonth: {
+            type: Number,
+            default: 1
         },
         // Stores the last period that was reconciled/closed
         lastClosedPeriod: {

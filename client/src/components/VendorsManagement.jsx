@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
 import LoadingScreen from './LoadingScreen';
+import Pagination from './Pagination';
 import {
   Truck,
   Plus,
@@ -33,6 +34,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState('all'); // 'trade' | 'all' | 'transactions'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   // Modals & Drawers
   const [payModalOpen, setPayModalOpen] = useState(false);
@@ -202,6 +205,20 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
         tx.counterparty?.toLowerCase().includes(term)
     );
   }, [allVendorTransactions, searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterMode, searchTerm]);
+
+  const paginatedVendors = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return displayedVendors.slice(start, start + pageSize);
+  }, [displayedVendors, currentPage, pageSize]);
+
+  const paginatedTransactions = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return displayedTransactions.slice(start, start + pageSize);
+  }, [displayedTransactions, currentPage, pageSize]);
 
   // Banks for paying out
   const banks = useMemo(
@@ -643,7 +660,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                     </td>
                   </tr>
                 ) : (
-                  displayedTransactions.map((tx) => (
+                  paginatedTransactions.map((tx) => (
                     <tr
                       key={tx.id}
                       onClick={() => openVoucherDetail(tx)}
@@ -709,7 +726,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                     </td>
                   </tr>
                 ) : (
-                  displayedVendors.map((vendor) => {
+                  paginatedVendors.map((vendor) => {
                     const bal = Number(vendor.balance) || 0;
                     const badge = getVendorBadge(vendor.accountCode, vendor.accountName);
                     const txCount = txCountByVendorCode[vendor.accountCode] || 0;
@@ -810,6 +827,16 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </table>
           </div>
         )}
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filterMode === 'transactions' ? displayedTransactions.length : displayedVendors.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel={filterMode === 'transactions' ? 'transactions' : 'vendors'}
+          isDarkMode={isDarkMode}
+        />
       </div>
 
       {/* ============================================================ */}

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import API from '../api/axios';
 import * as XLSX from 'xlsx';
 import LoadingScreen from './LoadingScreen';
+import Pagination from './Pagination';
 import { 
   Users, UserPlus, ArrowDownLeft, Download, RefreshCw, 
   Search, CheckCircle2, AlertTriangle, ChevronRight, X, 
@@ -13,6 +14,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   // Modals & Drawers
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
@@ -88,6 +91,15 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
         c.accountCode?.toLowerCase().includes(term)
     );
   }, [customers, searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  const paginatedCustomers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredCustomers.slice(start, start + pageSize);
+  }, [filteredCustomers, currentPage, pageSize]);
 
   // Open Receive Payment Modal
   const openReceiveModal = (customerId = '') => {
@@ -404,7 +416,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   </td>
                 </tr>
               ) : (
-                filteredCustomers.map((cust) => {
+                paginatedCustomers.map((cust) => {
                   const bal = Number(cust.balance) || 0;
                   return (
                     <tr
@@ -468,6 +480,16 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredCustomers.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="customers"
+          isDarkMode={isDarkMode}
+        />
       </div>
 
       {/* ============================================================ */}

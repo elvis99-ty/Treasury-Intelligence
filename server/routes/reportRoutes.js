@@ -3,9 +3,13 @@ import { protect } from '../middleware/authMiddleware.js';
 import {
   getProfitAndLoss,
   getTrialBalance,
+  getBalanceSheet,
+  getCashFlowStatement,
   getAccountStatement,
   getAccounts,
   createAccount,
+  updateAccount,
+  deleteAccount,
   getOverviewData,
 } from '../controllers/reportController.js';
 
@@ -16,8 +20,12 @@ router.use(protect);
 router.get('/overview', getOverviewData);
 router.get('/profit-loss', getProfitAndLoss);
 router.get('/trial-balance', getTrialBalance);
+router.get('/balance-sheet', getBalanceSheet);
+router.get('/cash-flow', getCashFlowStatement);
 router.get('/statement/:accountId', getAccountStatement);
 router.get('/accounts', getAccounts);
 router.post('/accounts', createAccount);
+router.put('/accounts/:id', updateAccount);
+router.delete('/accounts/:id', deleteAccount);
 
 export default router;

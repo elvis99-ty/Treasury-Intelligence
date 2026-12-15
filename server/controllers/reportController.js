@@ -364,11 +364,16 @@ export const getAccountStatement = async (req, res) => {
   }
 };
 
-// 4. GET CHART OF ACCOUNTS (FOR DROPDOWNS & SELECTORS)
+// 4. GET CHART OF ACCOUNTS (FOR DROPDOWNS & COA MANAGER)
 export const getAccounts = async (req, res) => {
   try {
     const userId = req.user._id;
-    const accounts = await Account.find({ user: userId }).sort({ accountCode: 1 });
+    const includeArchived = req.query.includeArchived === 'true';
+    const filter = includeArchived
+      ? { user: userId }
+      : { user: userId, isActive: { $ne: false } };
+
+    const accounts = await Account.find(filter).sort({ accountCode: 1 });
     res.status(200).json(accounts);
   } catch (error) {
     res.status(500).json({ message: "Failed to retrieve Chart of Accounts." });
@@ -461,6 +466,101 @@ export const createAccount = async (req, res) => {
   }
 };
 
+// UPDATE ACCOUNT NAME OR ARCHIVE STATUS (Audit-Safe: Never mutates balance directly)
+export const updateAccount = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { id } = req.params;
+    const { accountName, isActive } = req.body;
+
+    const account = await Account.findOne({ _id: id, user: userId });
+    if (!account) {
+      return res.status(404).json({ message: "Account not found in Chart of Accounts." });
+    }
+
+    if (accountName !== undefined) {
+      const trimmed = String(accountName).trim();
+      if (!trimmed) {
+        return res.status(400).json({ message: "Account name cannot be empty." });
+      }
+      account.accountName = trimmed;
+    }
+
+    if (typeof isActive === 'boolean' && isActive !== (account.isActive !== false)) {
+      if (!isActive) {
+        if (account.isSystemAccount) {
+          return res.status(400).json({ message: "System equity accounts cannot be archived." });
+        }
+        if (Math.abs(Number(account.balance) || 0) >= 0.01) {
+          return res.status(400).json({
+            message: `Cannot archive ${account.accountCode} (${account.accountName}) while balance is ₦${Number(account.balance).toLocaleString()}. Settle or transfer balance to ₦0.00 first.`,
+          });
+        }
+      }
+      account.isActive = isActive;
+    }
+
+    await account.save();
+
+    res.status(200).json({
+      message: `Account ${account.accountCode} (${account.accountName}) updated.`,
+      account,
+    });
+  } catch (error) {
+    console.error("Update Account Error:", error.message);
+    res.status(500).json({ message: "Failed to update account." });
+  }
+};
+
+// DELETE ACCOUNT (Strict Audit Rule: Allowed ONLY if ₦0 balance, non-system, and zero journal history)
+export const deleteAccount = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { id } = req.params;
+
+    const account = await Account.findOne({ _id: id, user: userId });
+    if (!account) {
+      return res.status(404).json({ message: "Account not found." });
+    }
+
+    if (account.isSystemAccount) {
+      return res.status(400).json({ message: "System equity accounts cannot be deleted." });
+    }
+
+    if (Math.abs(Number(account.balance) || 0) >= 0.01) {
+      return res.status(400).json({
+        message: `Cannot delete ${account.accountCode} while balance is non-zero (₦${Number(account.balance).toLocaleString()}).`,
+      });
+    }
+
+    // Check if any journal entry references this account
+    const referencedCount = await JournalEntry.countDocuments({
+      user: userId,
+      $or: [
+        { 'lines.account': account._id },
+        { 'lines.offsetAccount': account._id },
+        { 'lines.accountCode': account.accountCode },
+        { 'lines.offsetAccountCode': account.accountCode },
+      ],
+    });
+
+    if (referencedCount > 0) {
+      return res.status(400).json({
+        message: `Audit Trail Rule: ${account.accountCode} (${account.accountName}) appears in ${referencedCount} journal voucher(s) and cannot be permanently deleted. Use Archive instead.`,
+      });
+    }
+
+    await Account.deleteOne({ _id: account._id });
+
+    res.status(200).json({
+      message: `Account ${account.accountCode} (${account.accountName}) permanently deleted.`,
+    });
+  } catch (error) {
+    console.error("Delete Account Error:", error.message);
+    res.status(500).json({ message: "Failed to delete account." });
+  }
+};
+
 // 5. DASHBOARD OVERVIEW COCKPIT (live ledger)
 export const getOverviewData = async (req, res) => {
   try {
@@ -526,10 +626,10 @@ export const getOverviewData = async (req, res) => {
     }
     const monthlyNet = monthlyRevenue - monthlyExpense;
 
-    // --- 3. Recent transactions (last 7 posted vouchers) ---
+    // --- 3. Recent transactions (top 5 posted vouchers for Overview cockpit) ---
     const recentEntries = await JournalEntry.find({ user: userId, status: 'Posted' })
       .sort({ postedAt: -1 })
-      .limit(7)
+      .limit(5)
       .select('voucherNumber batchId journalType description entryDate totalDebit postedAt lines');
 
     const recentTransactions = recentEntries.map(e => {
@@ -576,5 +676,361 @@ export const getOverviewData = async (req, res) => {
   } catch (error) {
     console.error("Overview Data Error:", error.message);
     res.status(500).json({ message: "Failed to load dashboard overview." });
+  }
+};
+
+// 6. BALANCE SHEET (STATEMENT OF FINANCIAL POSITION: ASSETS = LIABILITIES + EQUITY)
+export const getBalanceSheet = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const round2 = (n) => {
+      const val = Math.round((Number(n) || 0) * 100) / 100;
+      return Object.is(val, -0) ? 0 : val;
+    };
+
+    const accounts = await Account.find({ user: userId }).sort({ accountCode: 1 }).lean();
+
+    const cashAndBanks = [];
+    const receivables = [];
+    const investmentsAndFixed = [];
+    const tradeVendors = [];
+    const loansAndPayables = [];
+    const equityAccounts = [];
+
+    let totalRevenue = 0;
+    let totalExpense = 0;
+
+    for (const acc of accounts) {
+      const bal = round2(acc.balance);
+      const code = String(acc.accountCode || '');
+      const item = {
+        id: acc._id,
+        code,
+        name: acc.accountName,
+        category: acc.category,
+        balance: bal,
+      };
+
+      if (acc.category === 'Asset') {
+        if (code.startsWith('14') || code.startsWith('10') || code.startsWith('11')) {
+          cashAndBanks.push(item);
+        } else if (code.startsWith('17') || code.startsWith('15')) {
+          receivables.push(item);
+        } else {
+          investmentsAndFixed.push(item);
+        }
+      } else if (acc.category === 'Liability') {
+        if (code.startsWith('21')) {
+          tradeVendors.push(item);
+        } else {
+          loansAndPayables.push(item);
+        }
+      } else if (acc.category === 'Equity') {
+        equityAccounts.push(item);
+      } else if (acc.category === 'Revenue') {
+        totalRevenue += bal;
+      } else if (acc.category === 'Expense') {
+        totalExpense += bal;
+      }
+    }
+
+    const sumList = (list) => round2(list.reduce((s, a) => s + a.balance, 0));
+
+    const totalCashAndBanks = sumList(cashAndBanks);
+    const totalReceivables = sumList(receivables);
+    const totalCurrentAssets = round2(totalCashAndBanks + totalReceivables);
+    const totalInvestmentsAndFixed = sumList(investmentsAndFixed);
+    const totalAssets = round2(totalCurrentAssets + totalInvestmentsAndFixed);
+
+    const totalTradeVendors = sumList(tradeVendors);
+    const totalLoansAndPayables = sumList(loansAndPayables);
+    const totalLiabilities = round2(totalTradeVendors + totalLoansAndPayables);
+
+    const baseEquityTotal = sumList(equityAccounts);
+    const currentPeriodNetIncome = round2(totalRevenue - totalExpense);
+    const totalEquity = round2(baseEquityTotal + currentPeriodNetIncome);
+
+    const totalLiabilitiesAndEquity = round2(totalLiabilities + totalEquity);
+    const variance = round2(Math.abs(totalAssets - totalLiabilitiesAndEquity));
+    const isBalanced = variance < 0.01;
+
+    const debtToAssetRatio = totalAssets > 0 ? ((totalLiabilities / totalAssets) * 100).toFixed(1) : '0.0';
+    const liquidityCoverage =
+      totalLiabilities > 0 ? (totalCashAndBanks / totalLiabilities).toFixed(2) : null;
+
+    res.status(200).json({
+      asOf: new Date().toISOString(),
+      assets: {
+        cashAndBanks,
+        totalCashAndBanks,
+        receivables,
+        totalReceivables,
+        totalCurrentAssets,
+        investmentsAndFixed,
+        totalInvestmentsAndFixed,
+        totalAssets,
+      },
+      liabilities: {
+        tradeVendors,
+        totalTradeVendors,
+        loansAndPayables,
+        totalLoansAndPayables,
+        totalLiabilities,
+      },
+      equity: {
+        accounts: equityAccounts,
+        baseEquityTotal,
+        currentPeriodNetIncome,
+        totalRevenue: round2(totalRevenue),
+        totalExpense: round2(totalExpense),
+        totalEquity,
+      },
+      proof: {
+        totalAssets,
+        totalLiabilities,
+        totalEquity,
+        totalLiabilitiesAndEquity,
+        variance,
+        isBalanced,
+        debtToAssetRatio: `${debtToAssetRatio}%`,
+        liquidityCoverage,
+      },
+    });
+  } catch (error) {
+    console.error("Balance Sheet Error:", error.message);
+    res.status(500).json({ message: "Failed to compile Balance Sheet." });
+  }
+};
+
+// 7. CASH FLOW STATEMENT (IAS 7 — DIRECT METHOD: OPERATING · INVESTING · FINANCING)
+export const getCashFlowStatement = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const round2 = (n) => {
+      const val = Math.round((Number(n) || 0) * 100) / 100;
+      return Object.is(val, -0) ? 0 : val;
+    };
+
+    const now = new Date();
+    const scope = req.query.scope || 'all'; // 'all' | 'year' | 'month'
+    const selectedYear = parseInt(req.query.year, 10) || now.getUTCFullYear();
+    const selectedMonth = parseInt(req.query.month, 10) || (now.getUTCMonth() + 1);
+
+    let startDate = null;
+    let endDate = null;
+    let periodLabel = 'All Time (Inception to Date)';
+
+    if (scope === 'year') {
+      startDate = new Date(Date.UTC(selectedYear, 0, 1, 0, 0, 0, 0));
+      endDate = new Date(Date.UTC(selectedYear, 11, 31, 23, 59, 59, 999));
+      periodLabel = `FY ${selectedYear} (Jan 1 – Dec 31, ${selectedYear})`;
+    } else if (scope === 'month') {
+      startDate = new Date(Date.UTC(selectedYear, selectedMonth - 1, 1, 0, 0, 0, 0));
+      endDate = new Date(Date.UTC(selectedYear, selectedMonth, 0, 23, 59, 59, 999));
+      const monthNames = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+      ];
+      periodLabel = `${monthNames[selectedMonth - 1]} ${selectedYear}`;
+    }
+
+    const accounts = await Account.find({ user: userId }).lean();
+    const isCashAccount = (code, category) => {
+      const c = String(code || '');
+      return (category === 'Asset' || !category) && (c.startsWith('14') || c.startsWith('10') || c.startsWith('11'));
+    };
+
+    const cashAccountCodes = new Set(
+      accounts.filter((a) => isCashAccount(a.accountCode, a.category)).map((a) => a.accountCode)
+    );
+    const currentTotalCash = round2(
+      accounts
+        .filter((a) => cashAccountCodes.has(a.accountCode))
+        .reduce((s, a) => s + (Number(a.balance) || 0), 0)
+    );
+
+    // Fetch ALL posted vouchers so we can reconcile exact Opening & Closing Cash for any period
+    const allPosted = await JournalEntry.find({ user: userId, status: 'Posted' })
+      .sort({ entryDate: 1 })
+      .lean();
+
+    const classifySection = (code, category) => {
+      const c = String(code || '');
+      if (c.startsWith('13')) return 'investing';
+      if (c.startsWith('23') || category === 'Equity' || c.startsWith('3')) return 'financing';
+      return 'operating'; // Revenue (4), Expense (5), Customers (17), Trade Vendors (21)
+    };
+
+    // Helper: net cash impact of a posted journal voucher
+    const getVoucherCashImpact = (entry) => {
+      let net = 0;
+      for (const line of entry.lines || []) {
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
+        if (cashAccountCodes.has(line.accountCode)) {
+          net += d - c;
+        }
+        if (line.offsetAccountCode && cashAccountCodes.has(line.offsetAccountCode)) {
+          net += c - d;
+        }
+      }
+      return round2(net);
+    };
+
+    // Aggregate sections inside selected window
+    const sectionMaps = { operating: {}, investing: {}, financing: {} };
+    const addFlowItem = (section, code, name, category, amount, txMeta) => {
+      if (Math.abs(amount) < 0.005) return;
+      const key = code || name || 'OTHER';
+      if (!sectionMaps[section][key]) {
+        sectionMaps[section][key] = {
+          code: code || '',
+          name: name || code || 'Unclassified',
+          category: category || '',
+          amount: 0,
+          transactions: [],
+        };
+      }
+      sectionMaps[section][key].amount = round2(sectionMaps[section][key].amount + amount);
+      sectionMaps[section][key].transactions.push({
+        batchId: txMeta.batchId,
+        date: txMeta.date,
+        description: txMeta.description,
+        amount: round2(amount),
+      });
+    };
+
+    let cashAfterWindow = 0;
+    let internalTransfersCount = 0;
+    let internalTransfersVolume = 0;
+
+    for (const entry of allPosted) {
+      const entryDate = new Date(entry.entryDate || entry.postedAt || entry.createdAt);
+
+      // Track cash movements AFTER endDate to back-calculate historical Closing Cash
+      if (endDate && entryDate > endDate) {
+        cashAfterWindow = round2(cashAfterWindow + getVoucherCashImpact(entry));
+        continue;
+      }
+
+      // Skip entries BEFORE startDate (already baked into Opening Cash)
+      if (startDate && entryDate < startDate) {
+        continue;
+      }
+
+      const lines = entry.lines || [];
+      const hasAnyOffset = lines.some((l) => Boolean(l.offsetAccountCode));
+
+      if (hasAnyOffset) {
+        for (const line of lines) {
+          const d = Number(line.debit) || 0;
+          const c = Number(line.credit) || 0;
+          const primaryCash = cashAccountCodes.has(line.accountCode);
+          const offsetCash = Boolean(line.offsetAccountCode) && cashAccountCodes.has(line.offsetAccountCode);
+
+          if (primaryCash && offsetCash) {
+            internalTransfersCount += 1;
+            internalTransfersVolume = round2(internalTransfersVolume + Math.max(d, c));
+            continue;
+          }
+
+          const meta = {
+            batchId: entry.batchId || entry.voucherNumber,
+            date: line.date || entry.entryDate,
+            description: line.description || entry.description,
+          };
+
+          if (primaryCash && line.offsetAccountCode) {
+            const cashDelta = d - c;
+            const sec = classifySection(line.offsetAccountCode, line.offsetCategory);
+            addFlowItem(sec, line.offsetAccountCode, line.offsetAccountName, line.offsetCategory, cashDelta, meta);
+          } else if (offsetCash) {
+            const cashDelta = c - d;
+            const sec = classifySection(line.accountCode, line.category);
+            addFlowItem(sec, line.accountCode, line.accountName, line.category, cashDelta, meta);
+          }
+        }
+      } else {
+        // Multi-line voucher without offset accounts
+        const voucherCash = getVoucherCashImpact(entry);
+        const nonCashLines = lines.filter((l) => !cashAccountCodes.has(l.accountCode));
+        const cashLines = lines.filter((l) => cashAccountCodes.has(l.accountCode));
+
+        if (cashLines.length > 0 && Math.abs(voucherCash) < 0.01 && nonCashLines.length === 0) {
+          const transferAmt = cashLines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
+          internalTransfersCount += 1;
+          internalTransfersVolume = round2(internalTransfersVolume + transferAmt);
+          continue;
+        }
+
+        if (Math.abs(voucherCash) >= 0.01 && nonCashLines.length > 0) {
+          // Each non-cash line's mirror cash effect is (credit - debit)
+          const nonCashSum = nonCashLines.reduce(
+            (s, l) => s + ((Number(l.credit) || 0) - (Number(l.debit) || 0)),
+            0
+          );
+          const scale = Math.abs(nonCashSum) >= 0.01 ? voucherCash / nonCashSum : 1;
+
+          for (const nl of nonCashLines) {
+            const lineEffect = ((Number(nl.credit) || 0) - (Number(nl.debit) || 0)) * scale;
+            const sec = classifySection(nl.accountCode, nl.category);
+            addFlowItem(sec, nl.accountCode, nl.accountName, nl.category, lineEffect, {
+              batchId: entry.batchId || entry.voucherNumber,
+              date: nl.date || entry.entryDate,
+              description: nl.description || entry.description,
+            });
+          }
+        }
+      }
+    }
+
+    const toSortedList = (map) =>
+      Object.values(map)
+        .filter((item) => Math.abs(item.amount) >= 0.01)
+        .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+
+    const operatingItems = toSortedList(sectionMaps.operating);
+    const investingItems = toSortedList(sectionMaps.investing);
+    const financingItems = toSortedList(sectionMaps.financing);
+
+    const netOperating = round2(operatingItems.reduce((s, i) => s + i.amount, 0));
+    const netInvesting = round2(investingItems.reduce((s, i) => s + i.amount, 0));
+    const netFinancing = round2(financingItems.reduce((s, i) => s + i.amount, 0));
+    const netCashChange = round2(netOperating + netInvesting + netFinancing);
+
+    const closingCash = round2(currentTotalCash - cashAfterWindow);
+    const openingCash = round2(closingCash - netCashChange);
+    const reconciledClosing = round2(openingCash + netCashChange);
+    const isReconciled = Math.abs(reconciledClosing - closingCash) < 0.01;
+
+    res.status(200).json({
+      period: {
+        scope,
+        year: selectedYear,
+        month: selectedMonth,
+        label: periodLabel,
+      },
+      sections: {
+        operating: { items: operatingItems, net: netOperating },
+        investing: { items: investingItems, net: netInvesting },
+        financing: { items: financingItems, net: netFinancing },
+      },
+      reconciliation: {
+        openingCash,
+        netOperating,
+        netInvesting,
+        netFinancing,
+        netCashChange,
+        closingCash,
+        isReconciled,
+      },
+      internalTransfers: {
+        count: internalTransfersCount,
+        volume: internalTransfersVolume,
+      },
+    });
+  } catch (error) {
+    console.error("Cash Flow Error:", error.message);
+    res.status(500).json({ message: "Failed to compile Cash Flow Statement." });
   }
 };

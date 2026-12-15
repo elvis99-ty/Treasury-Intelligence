@@ -27,6 +27,10 @@ const accountSchema = new mongoose.Schema({
     isSystemAccount : {
         type : Boolean,
         default : false
+    },
+    isActive : {
+        type : Boolean,
+        default : true
     }
 }, {timestamps : true});
 

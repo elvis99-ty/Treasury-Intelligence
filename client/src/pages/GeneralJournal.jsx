@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import API from "../api/axios";
 import * as XLSX from "xlsx";
 import LoadingScreen from "../components/LoadingScreen";
+import ConfirmDialog from "../components/ConfirmDialog";
+import Pagination from "../components/Pagination";
 import {
   Save,
   Plus,
@@ -103,6 +105,8 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
   // List view filters
   const [statusFilter, setStatusFilter] = useState("All"); // 'All' | 'Draft' | 'Posted'
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Inline new batch creation state (Two-step flow: Step 1)
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -121,6 +125,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
   const [banner, setBanner] = useState({ type: "", text: "" });
   const [actionLoading, setActionLoading] = useState(false);
   const [loadingOverlay, setLoadingOverlay] = useState(null);
+  const [dialog, setDialog] = useState(null);
 
   const typeInputRef = useRef(null);
   const containerRef = useRef(null);
@@ -327,6 +332,15 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
     return true;
   });
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, searchQuery]);
+
+  const paginatedBatches = filteredBatches.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
   // Register stats
   const draftCount = batches.filter((b) => b.status !== "Posted").length;
   const postedCount = batches.filter((b) => b.status === "Posted").length;
@@ -437,18 +451,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
     }, 300);
   };
 
-  const handleDeleteBatch = async (batchOverride = null) => {
-    const target = batchOverride || selectedBatch;
-    if (!target) return;
-    if (target.status === "Posted") {
-      showBanner(
-        "error",
-        "Posted vouchers are locked for audit integrity. Open the voucher and click Reverse Voucher instead."
-      );
-      return;
-    }
-    if (!confirm(`Delete draft journal batch ${target.batchId || target.voucherNumber}?`)) return;
-
+  const executeDeleteBatch = async (target) => {
     setActionLoading(true);
     setLoadingOverlay({
       message: "Deleting Draft Batch...",
@@ -466,6 +469,30 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
       setActionLoading(false);
       setLoadingOverlay(null);
     }
+  };
+
+  const handleDeleteBatch = (batchOverride = null) => {
+    const target = batchOverride || selectedBatch;
+    if (!target) return;
+    if (target.status === "Posted") {
+      showBanner(
+        "error",
+        "Posted vouchers are locked for audit integrity. Open the voucher and click Reverse Voucher instead."
+      );
+      return;
+    }
+    const batchLabel = target.batchId || target.voucherNumber;
+    setDialog({
+      title: "Delete Draft Batch",
+      message: `Are you sure you want to permanently remove draft batch ${batchLabel}?`,
+      note: "This draft has not been posted to the General Ledger. Deleting it will discard all unsaved or saved lines inside this batch.",
+      confirmText: "Delete Draft",
+      variant: "danger",
+      onConfirm: () => {
+        setDialog(null);
+        executeDeleteBatch(target);
+      },
+    });
   };
 
   // ── 3. STEP 2 ACTIONS: IN-GRID EDITING / SAVE / VALIDATE / POST / REVERSE ─
@@ -714,16 +741,8 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
     }
   };
 
-  const handleReverseVoucher = async () => {
+  const executeReverseVoucher = async () => {
     if (!selectedBatch || selectedBatch.status !== "Posted") return;
-    if (
-      !confirm(
-        `Create a reversing draft voucher for ${selectedBatch.batchId || selectedBatch.voucherNumber}? You can review it before posting.`
-      )
-    ) {
-      return;
-    }
-
     setActionLoading(true);
     setLoadingOverlay({
       message: "Generating Reversal Voucher...",
@@ -745,6 +764,22 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
       setActionLoading(false);
       setLoadingOverlay(null);
     }
+  };
+
+  const handleReverseVoucher = () => {
+    if (!selectedBatch || selectedBatch.status !== "Posted") return;
+    const batchLabel = selectedBatch.batchId || selectedBatch.voucherNumber;
+    setDialog({
+      title: "Generate Reversal Voucher",
+      message: `Create a mirrored reversing draft voucher for ${batchLabel}?`,
+      note: "All debits and credits will be swapped in a new Draft batch so you can review the reversal before posting to the General Ledger.",
+      confirmText: "Create Reversal",
+      variant: "warning",
+      onConfirm: () => {
+        setDialog(null);
+        executeReverseVoucher();
+      },
+    });
   };
 
   const handleBackToList = () => {
@@ -873,6 +908,17 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
         {loadingOverlay && (
           <LoadingScreen message={loadingOverlay.message} submessage={loadingOverlay.submessage} />
         )}
+        <ConfirmDialog
+          open={Boolean(dialog)}
+          title={dialog?.title}
+          message={dialog?.message}
+          note={dialog?.note}
+          confirmText={dialog?.confirmText}
+          variant={dialog?.variant}
+          isDarkMode={isDarkMode}
+          onConfirm={dialog?.onConfirm}
+          onCancel={() => setDialog(null)}
+        />
 
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -1176,7 +1222,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     </td>
                   </tr>
                 ) : (
-                  filteredBatches.map((b) => {
+                  paginatedBatches.map((b) => {
                     const isSelected = selectedBatchId === b._id;
                     const isPosted = b.status === "Posted";
                     const batchNum = b.batchId || b.voucherNumber;
@@ -1272,11 +1318,16 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             </table>
           </div>
 
-          {/* Footer hint */}
-          <div className={`px-5 py-3 border-t flex items-center justify-between text-[11px] ${ui.border} ${ui.subText}`}>
-            <span>Showing {filteredBatches.length} of {batches.length} batches</span>
-            <span>Double-click any row or click Open Lines to edit / inspect lines</span>
-          </div>
+          {/* Pagination Bar */}
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredBatches.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="batches"
+            isDarkMode={isDarkMode}
+          />
         </div>
       </div>
     );
@@ -1298,6 +1349,17 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
       {loadingOverlay && (
         <LoadingScreen message={loadingOverlay.message} submessage={loadingOverlay.submessage} />
       )}
+      <ConfirmDialog
+        open={Boolean(dialog)}
+        title={dialog?.title}
+        message={dialog?.message}
+        note={dialog?.note}
+        confirmText={dialog?.confirmText}
+        variant={dialog?.variant}
+        isDarkMode={isDarkMode}
+        onConfirm={dialog?.onConfirm}
+        onCancel={() => setDialog(null)}
+      />
 
       {/* Top Navigation & Actions Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

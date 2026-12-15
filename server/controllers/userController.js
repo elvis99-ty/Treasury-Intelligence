@@ -55,6 +55,11 @@ export const getDashboardData = async (req, res) => {
       fullName: mongoUser?.fullName || req.user.fullName,
       email: userEmail,
       isOnboarded,
+      nodeConfiguration: mongoUser?.nodeConfiguration || {
+        reportingCurrency: 'NGN',
+        fiscalYearStartMonth: 1,
+        systemLock: false,
+      },
       banks: banks.length > 0 ? banks : vault?.balances || [],
       assets: assets.length > 0 ? assets : vault?.assets || [],
       vendors: vendors.length > 0 ? vendors : vault?.vendors || [],
@@ -161,7 +166,7 @@ export const completeOnboarding = async (req, res) => {
       {
         isOnboarded: true,
         'nodeConfiguration.reportingCurrency': reportingCurrency || 'NGN',
-        'nodeConfiguration.fiscalYearStartMonth': 4,
+        'nodeConfiguration.fiscalYearStartMonth': 1,
       },
       { new: true }
     );
@@ -200,5 +205,97 @@ export const completeOnboarding = async (req, res) => {
   } catch (error) {
     console.error("Onboarding Engine Error:", error);
     res.status(500).json({ message: "Database synchronization failed." });
+  }
+};
+
+// GET USER PROFILE & LEDGER NODE SETTINGS
+export const getUserSettings = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id)
+      .select('fullName email isVerified isOnboarded nodeConfiguration createdAt')
+      .lean();
+
+    if (!user) {
+      return res.status(404).json({ message: "User node not found." });
+    }
+
+    res.status(200).json({
+      fullName: user.fullName,
+      email: user.email,
+      isVerified: Boolean(user.isVerified),
+      isOnboarded: Boolean(user.isOnboarded),
+      createdAt: user.createdAt,
+      nodeConfiguration: {
+        reportingCurrency: user.nodeConfiguration?.reportingCurrency || 'NGN',
+        fiscalYearStartMonth: user.nodeConfiguration?.fiscalYearStartMonth || 1,
+        systemLock: Boolean(user.nodeConfiguration?.systemLock),
+      },
+    });
+  } catch (error) {
+    console.error("Get Settings Error:", error.message);
+    res.status(500).json({ message: "Failed to load node settings." });
+  }
+};
+
+// UPDATE USER PROFILE & LEDGER NODE SETTINGS
+export const updateUserSettings = async (req, res) => {
+  try {
+    const { fullName, reportingCurrency, fiscalYearStartMonth, systemLock } = req.body;
+    const update = {};
+
+    if (fullName !== undefined) {
+      const trimmed = String(fullName).trim();
+      if (!trimmed) {
+        return res.status(400).json({ message: "Display name cannot be empty." });
+      }
+      update.fullName = trimmed;
+    }
+
+    if (reportingCurrency !== undefined) {
+      const allowed = ['NGN', 'USD', 'GBP', 'EUR'];
+      if (!allowed.includes(reportingCurrency)) {
+        return res.status(400).json({ message: "Unsupported reporting currency." });
+      }
+      update['nodeConfiguration.reportingCurrency'] = reportingCurrency;
+    }
+
+    if (fiscalYearStartMonth !== undefined) {
+      const monthNum = parseInt(fiscalYearStartMonth, 10);
+      if (isNaN(monthNum) || monthNum < 1 || monthNum > 12) {
+        return res.status(400).json({ message: "Fiscal year start month must be between 1 and 12." });
+      }
+      update['nodeConfiguration.fiscalYearStartMonth'] = monthNum;
+    }
+
+    if (typeof systemLock === 'boolean') {
+      update['nodeConfiguration.systemLock'] = systemLock;
+    }
+
+    const updated = await User.findByIdAndUpdate(req.user._id, { $set: update }, { new: true })
+      .select('fullName email isVerified isOnboarded nodeConfiguration createdAt')
+      .lean();
+
+    if (!updated) {
+      return res.status(404).json({ message: "User node not found." });
+    }
+
+    res.status(200).json({
+      message: "Node settings saved successfully.",
+      settings: {
+        fullName: updated.fullName,
+        email: updated.email,
+        isVerified: Boolean(updated.isVerified),
+        isOnboarded: Boolean(updated.isOnboarded),
+        createdAt: updated.createdAt,
+        nodeConfiguration: {
+          reportingCurrency: updated.nodeConfiguration?.reportingCurrency || 'NGN',
+          fiscalYearStartMonth: updated.nodeConfiguration?.fiscalYearStartMonth || 1,
+          systemLock: Boolean(updated.nodeConfiguration?.systemLock),
+        },
+      },
+    });
+  } catch (error) {
+    console.error("Update Settings Error:", error.message);
+    res.status(500).json({ message: "Failed to update node settings." });
   }
 };

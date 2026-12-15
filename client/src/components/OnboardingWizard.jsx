@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
 import Logo from './Logo';
 import LoadingScreen from './LoadingScreen';
+import ConfirmDialog from './ConfirmDialog';
 import { 
   Plus, Shield, ArrowRight, Trash2, AlertCircle, 
   LogOut, Bell, User, Scale, Sun, Moon, Landmark, 
@@ -15,6 +16,7 @@ const OnboardingWizard = () => {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [currentName, setCurrentName] = useState('');
   const [currentBalance, setCurrentBalance] = useState('');
+  const [errorDialog, setErrorDialog] = useState(null);
   
   const [banks, setBanks] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -127,7 +129,7 @@ const OnboardingWizard = () => {
       window.location.href = "/dashboard";
     } catch (error) {
       console.error("Activation protocol failed:", error);
-      alert(error.response?.data?.message || "Protocol activation failed. Ensure server is online.");
+      setErrorDialog(error.response?.data?.message || "Protocol activation failed. Ensure server is online.");
     } finally {
       setIsActivating(false);
     }
@@ -168,6 +170,17 @@ const OnboardingWizard = () => {
 
   return (
     <div className={`min-h-screen flex font-sans transition-colors duration-500 ${isDarkMode ? 'bg-[#020408] text-slate-200' : 'bg-slate-50 text-slate-900'}`}>
+      <ConfirmDialog
+        open={Boolean(errorDialog)}
+        title="Onboarding Activation Failed"
+        message={errorDialog || ''}
+        confirmText="Acknowledge"
+        variant="danger"
+        hideCancel={true}
+        isDarkMode={isDarkMode}
+        onConfirm={() => setErrorDialog(null)}
+        onCancel={() => setErrorDialog(null)}
+      />
       
       {/* Sidebar Navigation */}
       <aside className={`w-64 border-r flex flex-col py-10 px-6 justify-between shrink-0 transition-colors ${isDarkMode ? 'border-white/5 bg-[#020408]' : 'border-slate-200 bg-white'}`}>
