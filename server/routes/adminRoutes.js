@@ -1,0 +1,20 @@
+import express from 'express';
+import { protect, requireSuperAdmin } from '../middleware/authMiddleware.js';
+import {
+  getAdminOverview,
+  manualVerifyUser,
+  updateUserAdminStatus,
+  deleteUserAndData,
+} from '../controllers/adminController.js';
+
+const router = express.Router();
+
+// Every route under /api/admin requires a valid JWT AND role === 'superadmin'
+router.use(protect, requireSuperAdmin);
+
+router.get('/overview', getAdminOverview);
+router.post('/users/:id/verify', manualVerifyUser);
+router.put('/users/:id/status', updateUserAdminStatus);
+router.delete('/users/:id', deleteUserAndData);
+
+export default router;

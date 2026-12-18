@@ -28,10 +28,19 @@ export const login = async (req, res) => {
       return res.status(401).json({ message: "Security clearance pending. Please verify node with OTP." });
     }
 
+    if (user.isSuspended) {
+      return res.status(403).json({
+        message: "This account has been suspended. Please contact the platform administrator.",
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(400).json({ message: "Invalid terminal credentials." });
     }
+
+    user.lastLoginAt = new Date();
+    await user.save();
 
     // --- FETCH ONBOARDING STATUS (MongoDB primary, optional Postgres sync) ---
     let isOnboarded = Boolean(user.isOnboarded);
@@ -50,6 +59,7 @@ export const login = async (req, res) => {
       _id: user._id,
       fullName: user.fullName,
       email: user.email,
+      role: user.role || 'user',
       isOnboarded,
       token: generateToken(user._id),
     });
@@ -166,6 +176,7 @@ export const verifyOtp = async (req, res) => {
     }
 
     user.isVerified = true;
+    user.lastLoginAt = new Date();
     user.otp = undefined;
     user.otpExpires = undefined;
     user.otpAttempts = 0;
@@ -177,6 +188,7 @@ export const verifyOtp = async (req, res) => {
       _id: user._id,
       fullName: user.fullName,
       email: user.email,
+      role: user.role || 'user',
       isOnboarded: Boolean(user.isOnboarded),
       token: generateToken(user._id),
     });

@@ -8,6 +8,7 @@ import userRoutes from './routes/userRoutes.js';
 import journalRoutes from './routes/journalRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import fiscalRoutes from './routes/fiscalRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 import pool from './db.js';
 import { globalLimiter } from './middleware/securityMiddleware.js';
 
@@ -78,6 +79,7 @@ app.use('/api/user', userRoutes);
 app.use('/api/journal', journalRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/fiscal', fiscalRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Connect to MongoDB Atlas (Primary Database)
 if (process.env.MONGO_URI) {

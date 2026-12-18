@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import API from '../api/axios';
 import { 
-  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, 
+  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown,
   Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff 
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
@@ -14,6 +14,7 @@ import CustomersManagement from '../components/CustomersManagement';
 import VendorsManagement from '../components/VendorsManagement';
 import FiscalPeriods from '../components/FiscalPeriods';
 import SettingsAndCOA from '../components/SettingsAndCOA';
+import SuperAdminConsole from '../components/SuperAdminConsole';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -56,7 +57,7 @@ const Dashboard = () => {
         setUser(response.data);
       } catch (error) {
         console.error("Vault synchronization failed:", error);
-        if (error.response?.status === 401) {
+        if (error.response?.status === 401 || error.response?.data?.code === 'ACCOUNT_SUSPENDED') {
           localStorage.removeItem("userInfo");
           window.location.href = "/";
         }
@@ -221,6 +222,29 @@ const Dashboard = () => {
             )}
           </div>
           <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="COA & Settings" active={activeTab === 'Settings'} onClick={() => setActiveTab('Settings')} />
+
+          {user?.role === 'superadmin' && (
+            <div className={`pt-3 mt-3 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
+              <p className="px-4 mb-2 text-[9px] font-black uppercase tracking-[0.2em] text-amber-500/80">
+                Platform Oversight
+              </p>
+              <button
+                onClick={() => setActiveTab('SuperAdmin')}
+                className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${
+                  activeTab === 'SuperAdmin'
+                    ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
+                    : isDarkMode
+                    ? 'text-amber-400/90 hover:bg-amber-500/10'
+                    : 'text-amber-600 hover:bg-amber-50'
+                }`}
+              >
+                <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider">
+                  <Crown size={18} /> Super Admin
+                </div>
+                {activeTab === 'SuperAdmin' && <ChevronRight size={14} />}
+              </button>
+            </div>
+          )}
         </nav>
 
         <div className={`p-4 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
@@ -267,9 +291,15 @@ const Dashboard = () => {
                 <p className={`text-xs font-bold uppercase tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
                   {user.fullName || "Admin Node"}
                 </p>
-                <p className="text-[10px] text-slate-500 font-medium">Node Admin</p>
+                <p className={`text-[10px] font-bold uppercase tracking-wider ${user.role === 'superadmin' ? 'text-amber-400' : 'text-slate-500 font-medium'}`}>
+                  {user.role === 'superadmin' ? 'Super Admin' : 'Treasury Member'}
+                </p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-white shadow-lg shadow-blue-600/20">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white shadow-lg ${
+                user.role === 'superadmin'
+                  ? 'bg-amber-500 text-slate-950 shadow-amber-500/25'
+                  : 'bg-blue-600 shadow-blue-600/20'
+              }`}>
                 {user.fullName?.charAt(0) || "A"}
               </div>
             </div>
@@ -499,7 +529,14 @@ const Dashboard = () => {
             />
           )}
 
-          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'BalanceSheet', 'CashFlow', 'TrialBalance', 'Settings'].includes(activeTab) && (
+          {activeTab === 'SuperAdmin' && user?.role === 'superadmin' && (
+            <SuperAdminConsole
+              isDarkMode={isDarkMode}
+              currentUserEmail={user.email}
+            />
+          )}
+
+          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'BalanceSheet', 'CashFlow', 'TrialBalance', 'Settings', 'SuperAdmin'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>

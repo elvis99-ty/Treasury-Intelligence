@@ -19,17 +19,30 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    role: {
+        type: String,
+        enum: ['user', 'superadmin'],
+        default: 'user'
+    },
+    isSuspended: {
+        type: Boolean,
+        default: false
+    },
+    lastLoginAt: {
+        type: Date,
+        default: null
+    },
 
     // --- ONBOARDING & FISCAL STATE ---
-    isOnboarded: { 
-        type: Boolean, 
-        default: false 
+    isOnboarded: {
+        type: Boolean,
+        default: false
     },
-    
+
     nodeConfiguration: {
-        reportingCurrency: { 
-            type: String, 
-            default: 'NGN' 
+        reportingCurrency: {
+            type: String,
+            default: 'NGN'
         },
         // Using 1 for January (Period 1 = January ... Period 12 = December)
         fiscalYearStartMonth: {
@@ -42,9 +55,9 @@ const userSchema = new mongoose.Schema({
             year: { type: Number, default: null }
         },
         // Global switch to stop all postings if needed
-        systemLock: { 
-            type: Boolean, 
-            default: false 
+        systemLock: {
+            type: Boolean,
+            default: false
         }
     },
 
@@ -53,7 +66,7 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Account'
     },
-    
+
     otp: { type: String },
     otpExpires: { type: Date },
     otpAttempts: { type: Number, default: 0 },

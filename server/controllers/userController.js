@@ -9,7 +9,7 @@ export const getDashboardData = async (req, res) => {
 
     // 1. Primary Source of Truth: MongoDB Atlas (User + Live Chart of Accounts)
     const [mongoUser, accounts] = await Promise.all([
-      User.findById(userId).select('fullName email isOnboarded nodeConfiguration').lean(),
+      User.findById(userId).select('fullName email role isOnboarded nodeConfiguration').lean(),
       Account.find({ user: userId }).sort({ accountCode: 1 }).lean(),
     ]);
 
@@ -54,6 +54,7 @@ export const getDashboardData = async (req, res) => {
     res.status(200).json({
       fullName: mongoUser?.fullName || req.user.fullName,
       email: userEmail,
+      role: mongoUser?.role || 'user',
       isOnboarded,
       nodeConfiguration: mongoUser?.nodeConfiguration || {
         reportingCurrency: 'NGN',
@@ -212,7 +213,7 @@ export const completeOnboarding = async (req, res) => {
 export const getUserSettings = async (req, res) => {
   try {
     const user = await User.findById(req.user._id)
-      .select('fullName email isVerified isOnboarded nodeConfiguration createdAt')
+      .select('fullName email role isVerified isOnboarded nodeConfiguration createdAt')
       .lean();
 
     if (!user) {
@@ -222,6 +223,7 @@ export const getUserSettings = async (req, res) => {
     res.status(200).json({
       fullName: user.fullName,
       email: user.email,
+      role: user.role || 'user',
       isVerified: Boolean(user.isVerified),
       isOnboarded: Boolean(user.isOnboarded),
       createdAt: user.createdAt,

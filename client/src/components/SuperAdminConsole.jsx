@@ -1,0 +1,810 @@
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import API from '../api/axios';
+import * as XLSX from 'xlsx';
+import {
+  ShieldCheck,
+  ShieldAlert,
+  Users,
+  UserCheck,
+  UserX,
+  Clock,
+  Lock,
+  Unlock,
+  Trash2,
+  RefreshCw,
+  Download,
+  Search,
+  Database,
+  Mail,
+  Activity,
+  CheckCircle2,
+  AlertTriangle,
+  Crown,
+  KeyRound,
+  FileSpreadsheet,
+} from 'lucide-react';
+import LoadingScreen from './LoadingScreen';
+import ConfirmDialog from './ConfirmDialog';
+import Pagination from './Pagination';
+
+const formatUptime = (seconds = 0) => {
+  const s = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(s / 86400);
+  const hrs = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (days > 0) return `${days}d ${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+};
+
+const formatDate = (dateVal) => {
+  if (!dateVal) return 'Never';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  return d.toLocaleDateString('en-NG', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatDateTime = (dateVal) => {
+  if (!dateVal) return 'Never';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  return d.toLocaleString('en-NG', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
+  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', text: string }
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+
+  const [confirmState, setConfirmState] = useState({
+    open: false,
+    title: '',
+    message: '',
+    note: '',
+    confirmText: 'Confirm',
+    variant: 'warning',
+    onConfirm: null,
+  });
+
+  const fetchOverview = useCallback(async (showLoader = true) => {
+    if (showLoader) setLoading(true);
+    try {
+      const res = await API.get('/admin/overview');
+      setData(res.data);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to load Super Admin oversight data.',
+      });
+    } finally {
+      if (showLoader) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOverview(true);
+  }, [fetchOverview]);
+
+  const closeConfirm = () => {
+    setConfirmState((prev) => ({ ...prev, open: false, onConfirm: null }));
+  };
+
+  const runAdminAction = async (label, fn) => {
+    closeConfirm();
+    setFeedback(null);
+    setActionMessage(label);
+    setActionLoading(true);
+    try {
+      const res = await fn();
+      setFeedback({
+        type: 'success',
+        text: res?.data?.message || 'Action completed successfully.',
+      });
+      await fetchOverview(false);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Administrative action failed.',
+      });
+    } finally {
+      setActionLoading(false);
+      setActionMessage('');
+    }
+  };
+
+  const requestManualVerify = (u) => {
+    setConfirmState({
+      open: true,
+      title: 'Manually Verify User Account',
+      message: `Approve OTP verification for ${u.fullName} (${u.email})? They will immediately be able to log in and complete onboarding.`,
+      note: 'Use this when email delivery is delayed or blocked. Their password and ledger privacy remain completely untouched.',
+      confirmText: 'Verify Account',
+      variant: 'success',
+      onConfirm: () =>
+        runAdminAction(`Verifying ${u.fullName}...`, () =>
+          API.post(`/admin/users/${u._id}/verify`)
+        ),
+    });
+  };
+
+  const requestToggleSuspend = (u) => {
+    const nextSuspended = !u.isSuspended;
+    setConfirmState({
+      open: true,
+      title: nextSuspended ? 'Suspend User Account' : 'Reactivate User Account',
+      message: nextSuspended
+        ? `Suspend ${u.fullName} (${u.email})? They will be immediately blocked from logging in or making API requests.`
+        : `Restore platform access for ${u.fullName} (${u.email})? They will be able to log in normally again.`,
+      note: nextSuspended
+        ? 'All of their ledger accounts and journal vouchers remain safely preserved in the database.'
+        : 'Their previous accounts, vouchers, and settings remain intact.',
+      confirmText: nextSuspended ? 'Suspend User' : 'Reactivate User',
+      variant: nextSuspended ? 'danger' : 'success',
+      onConfirm: () =>
+        runAdminAction(
+          nextSuspended ? `Suspending ${u.fullName}...` : `Reactivating ${u.fullName}...`,
+          () => API.put(`/admin/users/${u._id}/status`, { isSuspended: nextSuspended })
+        ),
+    });
+  };
+
+  const requestToggleLock = (u) => {
+    const nextLock = !u.systemLock;
+    setConfirmState({
+      open: true,
+      title: nextLock ? 'Lock User Ledger Postings' : 'Unlock User Ledger Postings',
+      message: nextLock
+        ? `Enable Global System Lock for ${u.fullName}? They can still log in and view reports, but all new journal postings will be blocked.`
+        : `Remove Global System Lock for ${u.fullName}? They will be able to post journal vouchers again.`,
+      note: 'Ledger Lock is a non-destructive read-only safeguard.',
+      confirmText: nextLock ? 'Lock Ledger' : 'Unlock Ledger',
+      variant: nextLock ? 'warning' : 'info',
+      onConfirm: () =>
+        runAdminAction(
+          nextLock ? `Locking ${u.fullName}'s ledger...` : `Unlocking ${u.fullName}'s ledger...`,
+          () => API.put(`/admin/users/${u._id}/status`, { systemLock: nextLock })
+        ),
+    });
+  };
+
+  const requestDeleteUser = (u) => {
+    setConfirmState({
+      open: true,
+      title: 'Permanently Delete User & Ledger Data',
+      message: `Are you sure you want to permanently delete ${u.fullName} (${u.email})?`,
+      note: `This will irreversibly remove the user profile, ${u.accountCount} Chart of Accounts record(s), ${u.totalVoucherCount} journal voucher(s), and ${u.fiscalYearCount} fiscal year configuration(s). This cannot be undone.`,
+      confirmText: 'Delete Permanently',
+      variant: 'danger',
+      onConfirm: () =>
+        runAdminAction(`Removing ${u.fullName} and associated records...`, () =>
+          API.delete(`/admin/users/${u._id}`)
+        ),
+    });
+  };
+
+  const filteredUsers = useMemo(() => {
+    const list = data?.users || [];
+    return list.filter((u) => {
+      const q = searchTerm.trim().toLowerCase();
+      if (q) {
+        const matchName = String(u.fullName || '').toLowerCase().includes(q);
+        const matchEmail = String(u.email || '').toLowerCase().includes(q);
+        if (!matchName && !matchEmail) return false;
+      }
+      if (statusFilter === 'ACTIVE') return u.isVerified && !u.isSuspended;
+      if (statusFilter === 'PENDING_OTP') return !u.isVerified;
+      if (statusFilter === 'ONBOARDING') return u.isVerified && !u.isOnboarded;
+      if (statusFilter === 'SUSPENDED') return u.isSuspended;
+      return true;
+    });
+  }, [data?.users, searchTerm, statusFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, pageSize]);
+
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, currentPage, pageSize]);
+
+  const handleExportExcel = () => {
+    if (!filteredUsers.length) return;
+    const rows = filteredUsers.map((u) => ({
+      'Full Name': u.fullName,
+      Email: u.email,
+      Role: u.role === 'superadmin' ? 'Super Admin' : 'Treasury Member',
+      Verified: u.isVerified ? 'Yes' : 'Pending OTP',
+      Onboarded: u.isOnboarded ? 'Yes' : 'Pending Setup',
+      Status: u.isSuspended ? 'Suspended' : 'Active',
+      'Ledger Lock': u.systemLock ? 'Locked' : 'Open',
+      Currency: u.reportingCurrency,
+      'Accounts Count': u.accountCount,
+      'Posted Vouchers': u.postedVoucherCount,
+      'Draft Vouchers': u.draftVoucherCount,
+      'Fiscal Years': u.fiscalYearCount,
+      Joined: formatDate(u.createdAt),
+      'Last Login': formatDateTime(u.lastLoginAt),
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Platform Users');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Treasury_Intelligence_Users_Metadata_${dateStamp}.xlsx`);
+  };
+
+  if (loading) {
+    return (
+      <LoadingScreen
+        message="Loading Super Admin Console..."
+        submessage="Aggregating platform health, security states, and user metadata..."
+      />
+    );
+  }
+
+  const kpis = data?.kpis || {};
+  const health = data?.systemHealth || {};
+
+  const cardBg = isDarkMode
+    ? 'bg-slate-900 border-slate-800'
+    : 'bg-white border-slate-200 shadow-sm';
+  const subText = isDarkMode ? 'text-slate-400' : 'text-slate-500';
+  const borderCol = isDarkMode ? 'border-slate-800' : 'border-slate-200';
+
+  const filterPills = [
+    { id: 'ALL', label: 'All', count: kpis.totalUsers || 0 },
+    {
+      id: 'ACTIVE',
+      label: 'Active',
+      count: (data?.users || []).filter((u) => u.isVerified && !u.isSuspended).length,
+    },
+    { id: 'PENDING_OTP', label: 'Pending OTP', count: kpis.pendingVerification || 0 },
+    { id: 'ONBOARDING', label: 'Pending Setup', count: kpis.pendingOnboarding || 0 },
+    { id: 'SUSPENDED', label: 'Suspended', count: kpis.suspendedUsers || 0 },
+  ];
+
+  return (
+    <section className="animate-in fade-in duration-500 space-y-6 pb-8">
+      {actionLoading && (
+        <LoadingScreen
+          message={actionMessage || 'Applying Administrative Action...'}
+          submessage="Updating platform state in MongoDB Atlas..."
+        />
+      )}
+
+      {/* HEADER */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">
+            <Crown size={12} />
+            Super Admin Oversight · Metadata &amp; Health Only
+          </div>
+          <h2 className={`text-2xl font-black tracking-tight ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+            Platform Control Center
+          </h2>
+          <p className={`text-sm mt-1 ${subText}`}>
+            Monitor system health, manage user verification &amp; access, and keep all personal financial balances strictly private.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={!filteredUsers.length}
+            className={`px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-40 ${
+              isDarkMode
+                ? 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300'
+                : 'border-slate-200 bg-white hover:bg-slate-100 text-slate-700'
+            }`}
+          >
+            <Download size={14} />
+            Export Metadata (.xlsx)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fetchOverview(true)}
+            className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-amber-600/20 transition-all"
+          >
+            <RefreshCw size={14} />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-xs font-semibold ${
+            feedback.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[11px] uppercase tracking-wider font-black opacity-75 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* PRIVACY & SYSTEM HEALTH STRIP */}
+      <div className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 ${cardBg}`}>
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              health.mongoConnected
+                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+            }`}
+          >
+            <Database size={18} />
+          </div>
+          <div>
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>MongoDB Atlas</p>
+            <p className="text-xs font-black flex items-center gap-1.5 mt-0.5">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  health.mongoConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                }`}
+              />
+              {health.mongoState || 'Unknown'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              health.smtpConfigured
+                ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+            }`}
+          >
+            <Mail size={18} />
+          </div>
+          <div>
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>OTP Email Delivery</p>
+            <p className="text-xs font-black mt-0.5">
+              {health.smtpConfigured ? 'SMTP Configured' : 'Console Fallback Only'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+            <Activity size={18} />
+          </div>
+          <div>
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>API Uptime</p>
+            <p className="text-xs font-black font-mono mt-0.5">
+              {formatUptime(health.uptimeSeconds)} · <span className="uppercase">{health.nodeEnv}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <ShieldCheck size={18} />
+          </div>
+          <div>
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Privacy Shield</p>
+            <p className="text-xs font-black text-amber-400 mt-0.5">
+              Balances &amp; Ledgers Private
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 4 KPI CARDS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+          <div className="flex items-center justify-between mb-2">
+            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Registered Users</p>
+            <Users size={16} className="text-blue-500" />
+          </div>
+          <p className={`text-3xl font-black ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+            {kpis.totalUsers || 0}
+          </p>
+          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+            {kpis.superAdminCount || 0} Super Admin · {Math.max(0, (kpis.totalUsers || 0) - (kpis.superAdminCount || 0))} Members
+          </p>
+        </div>
+
+        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+          <div className="flex items-center justify-between mb-2">
+            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Verified &amp; Onboarded</p>
+            <UserCheck size={16} className="text-emerald-500" />
+          </div>
+          <p className="text-3xl font-black text-emerald-400">
+            {kpis.onboardedUsers || 0}
+          </p>
+          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+            {kpis.verifiedUsers || 0} OTP Verified · {kpis.totalAccounts || 0} Total Accounts
+          </p>
+        </div>
+
+        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+          <div className="flex items-center justify-between mb-2">
+            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Pending OTP / Setup</p>
+            <Clock size={16} className="text-amber-500" />
+          </div>
+          <p className="text-3xl font-black text-amber-400">
+            {(kpis.pendingVerification || 0) + (kpis.pendingOnboarding || 0)}
+          </p>
+          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+            {kpis.pendingVerification || 0} Unverified · {kpis.pendingOnboarding || 0} Awaiting Onboarding
+          </p>
+        </div>
+
+        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+          <div className="flex items-center justify-between mb-2">
+            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Platform Vouchers</p>
+            <FileSpreadsheet size={16} className="text-indigo-400" />
+          </div>
+          <p className={`text-3xl font-black ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+            {kpis.postedVouchers || 0}
+          </p>
+          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+            Posted · {kpis.draftVouchers || 0} Drafts · {kpis.suspendedUsers || 0} Suspended
+          </p>
+        </div>
+      </div>
+
+      {/* USER DIRECTORY TABLE */}
+      <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
+        {/* Toolbar */}
+        <div className={`p-5 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${borderCol}`}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filterPills.map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(pill.id)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 ${
+                  statusFilter === pill.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : isDarkMode
+                    ? 'bg-slate-950/70 text-slate-400 hover:text-white border border-slate-800'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200'
+                }`}
+              >
+                <span>{pill.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                    statusFilter === pill.id
+                      ? 'bg-white/20 text-white'
+                      : isDarkMode
+                      ? 'bg-slate-800 text-slate-300'
+                      : 'bg-white text-slate-700'
+                  }`}
+                >
+                  {pill.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full lg:w-72">
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search name or email..."
+              className={`w-full pl-9 pr-4 py-2 rounded-xl border text-xs outline-none transition-all ${
+                isDarkMode
+                  ? 'bg-slate-950 border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-blue-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-blue-500'
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className={`border-b ${borderCol}`}>
+                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                  User Account
+                </th>
+                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                  Verification &amp; Status
+                </th>
+                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                  Ledger Footprint (Counts Only)
+                </th>
+                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                  Joined / Last Login
+                </th>
+                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">
+                  Admin Controls
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className={`px-6 py-12 text-center text-sm ${subText}`}>
+                    No user accounts match the current filter.
+                  </td>
+                </tr>
+              ) : (
+                paginatedUsers.map((u) => {
+                  const isSuper = u.role === 'superadmin';
+                  const isSelf =
+                    currentUserEmail &&
+                    String(u.email).toLowerCase() === String(currentUserEmail).toLowerCase();
+
+                  return (
+                    <tr
+                      key={u._id}
+                      className={`border-b last:border-0 transition-colors ${
+                        isDarkMode
+                          ? 'border-slate-800/60 hover:bg-slate-800/30'
+                          : 'border-slate-100 hover:bg-slate-50'
+                      }`}
+                    >
+                      {/* User Identity */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
+                              isSuper
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                                : 'bg-blue-600/15 text-blue-400 border border-blue-500/25'
+                            }`}
+                          >
+                            {(u.fullName || u.email || 'U').charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className={`text-xs font-bold truncate ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+                                {u.fullName}
+                              </p>
+                              {isSuper && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-black uppercase tracking-wider">
+                                  <Crown size={9} /> Super Admin
+                                </span>
+                              )}
+                              {isSelf && (
+                                <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-[9px] font-black uppercase">
+                                  You
+                                </span>
+                              )}
+                            </div>
+                            <p className={`text-[11px] font-mono truncate ${subText}`}>{u.email}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Verification & Account State */}
+                      <td className="px-5 py-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          {u.isSuspended ? (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                              Suspended
+                            </span>
+                          ) : u.isVerified ? (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                              Verified
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                              Pending OTP
+                            </span>
+                          )}
+
+                          {u.isOnboarded ? (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/10 text-blue-400">
+                              Onboarded
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/15 text-slate-400">
+                              Pending Setup
+                            </span>
+                          )}
+
+                          {u.systemLock && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">
+                              <Lock size={10} /> Locked
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Metadata Footprint */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono">
+                          <span
+                            className={`px-2 py-0.5 rounded-md border ${
+                              isDarkMode
+                                ? 'bg-slate-950 border-slate-800 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {u.accountCount} Accts
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border ${
+                              isDarkMode
+                                ? 'bg-slate-950 border-slate-800 text-emerald-400'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            }`}
+                          >
+                            {u.postedVoucherCount} Posted
+                          </span>
+                          {u.draftVoucherCount > 0 && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md border ${
+                                isDarkMode
+                                  ? 'bg-slate-950 border-slate-800 text-amber-400'
+                                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                              }`}
+                            >
+                              {u.draftVoucherCount} Draft
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-bold ${subText}`}>
+                            {u.reportingCurrency}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Dates */}
+                      <td className="px-5 py-4 text-[11px]">
+                        <p className={isDarkMode ? 'text-slate-200 font-semibold' : 'text-slate-800 font-semibold'}>
+                          Joined: {formatDate(u.createdAt)}
+                        </p>
+                        <p className={`mt-0.5 ${subText}`}>
+                          Last Login: {formatDateTime(u.lastLoginAt)}
+                        </p>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {!u.isVerified && (
+                            <button
+                              type="button"
+                              onClick={() => requestManualVerify(u)}
+                              title="Manually approve OTP verification"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all"
+                            >
+                              <KeyRound size={11} />
+                              Verify
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => requestToggleLock(u)}
+                            title={u.systemLock ? 'Unlock ledger postings' : 'Lock ledger postings'}
+                            className={`p-1.5 rounded-lg border transition-all ${
+                              u.systemLock
+                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-400 hover:bg-amber-500/25'
+                                : isDarkMode
+                                ? 'border-slate-800 bg-slate-950 text-slate-400 hover:text-amber-400 hover:border-amber-500/40'
+                                : 'border-slate-200 bg-white text-slate-500 hover:text-amber-600'
+                            }`}
+                          >
+                            {u.systemLock ? <Unlock size={14} /> : <Lock size={14} />}
+                          </button>
+
+                          {!isSuper && !isSelf && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => requestToggleSuspend(u)}
+                                title={u.isSuspended ? 'Reactivate user' : 'Suspend user'}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all ${
+                                  u.isSuspended
+                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                                    : 'border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+                                }`}
+                              >
+                                {u.isSuspended ? (
+                                  <>
+                                    <UserCheck size={11} /> Restore
+                                  </>
+                                ) : (
+                                  <>
+                                    <UserX size={11} /> Suspend
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteUser(u)}
+                                title="Permanently delete user and all ledger data"
+                                className={`p-1.5 rounded-lg border transition-all ${
+                                  isDarkMode
+                                    ? 'border-slate-800 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300'
+                                }`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+
+                          {isSuper && (
+                            <span
+                              className={`text-[10px] font-mono px-2 py-1 rounded-lg ${
+                                isDarkMode ? 'bg-slate-950 text-slate-500' : 'bg-slate-100 text-slate-400'
+                              }`}
+                              title="Super Admin accounts cannot be suspended or deleted"
+                            >
+                              Protected
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredUsers.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[5, 10, 25]}
+          itemLabel="users"
+          isDarkMode={isDarkMode}
+        />
+      </div>
+
+      {/* Custom Branded Confirmation Modal */}
+      <ConfirmDialog
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        note={confirmState.note}
+        confirmText={confirmState.confirmText}
+        variant={confirmState.variant}
+        isDarkMode={isDarkMode}
+        onConfirm={confirmState.onConfirm}
+        onCancel={closeConfirm}
+      />
+    </section>
+  );
+};
+
+export default SuperAdminConsole;
