@@ -805,3 +805,233 @@ export const executeVendorPayment = async (req, res) => {
     res.status(500).json({ message: "Failed to record vendor payment." });
   }
 };
+
+// RECORD NEW VENDOR BILL (CREDIT PURCHASE: DR Expense / CR Vendor) OR BORROWING (DR Bank / CR Lender)
+export const executeVendorBill = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { vendorAccountId, counterAccountId, mode = 'expense', amount, description, entryDate } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (!numAmount || numAmount <= 0) {
+      return res.status(400).json({ message: "Amount must be greater than zero." });
+    }
+
+    if (!['expense', 'borrowing'].includes(mode)) {
+      return res.status(400).json({ message: "Invalid bill mode. Use 'expense' or 'borrowing'." });
+    }
+
+    const vendorAccount = await Account.findOne({ _id: vendorAccountId, user: userId });
+    const counterAccount = await Account.findOne({ _id: counterAccountId, user: userId });
+
+    if (!vendorAccount || !counterAccount) {
+      return res.status(404).json({ message: "Vendor/Lender or offsetting account could not be found." });
+    }
+
+    if (String(vendorAccount._id) === String(counterAccount._id)) {
+      return res.status(400).json({ message: "Vendor account and offsetting account cannot be the same." });
+    }
+
+    // Check System Lock & Vendors Fiscal Period Lock
+    const user = await User.findById(userId);
+    if (user?.nodeConfiguration?.systemLock) {
+      return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+    const txDate = entryDate ? new Date(entryDate) : new Date();
+    let coords;
+    try {
+      coords = await assertPostingAllowed(userId, txDate, 'vendors');
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
+    }
+
+    const nextSeq = await getNextSequenceNumber(userId);
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+    const journalType = mode === 'borrowing' ? 'DEBT' : 'EXPCLM';
+
+    const defaultDesc =
+      mode === 'borrowing'
+        ? `Loan / Borrowing from ${vendorAccount.accountName} into ${counterAccount.accountName}`
+        : `Credit Purchase from ${vendorAccount.accountName} (${counterAccount.accountName})`;
+
+    const lines = [
+      {
+        date: txDate,
+        voucherLineNumber: '1.0',
+        company: 'TI',
+        accountType: mode === 'borrowing' ? 'Bank' : 'Ledger',
+        account: counterAccount._id,
+        accountCode: counterAccount.accountCode,
+        accountName: counterAccount.accountName,
+        category: counterAccount.category,
+        description: description || defaultDesc,
+        debit: numAmount,
+        credit: 0,
+        offsetCompany: 'TI',
+        offsetAccountType: 'Vendor',
+        offsetAccount: vendorAccount._id,
+        offsetAccountCode: vendorAccount.accountCode,
+        offsetAccountName: vendorAccount.accountName,
+        offsetCategory: 'Liability',
+      },
+    ];
+
+    const journalEntry = new JournalEntry({
+      user: userId,
+      voucherNumber,
+      batchId,
+      name: journalType,
+      journalType,
+      description: description || defaultDesc,
+      entryDate: txDate,
+      fiscalPeriod: coords.fiscalPeriod,
+      fiscalYear: coords.fiscalYear,
+      status: 'Posted',
+      postedAt: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
+      lines,
+      totalDebit: numAmount,
+      totalCredit: numAmount,
+    });
+
+    await journalEntry.save();
+
+    // Debit increases Asset (Bank) or Expense; Credit increases Liability (Vendor/Lender)
+    applyBalanceImpact(counterAccount, numAmount, 0);
+    applyBalanceImpact(vendorAccount, 0, numAmount);
+    await counterAccount.save();
+    await vendorAccount.save();
+
+    res.status(200).json({
+      message:
+        mode === 'borrowing'
+          ? `Loan of ₦${numAmount.toLocaleString()} from ${vendorAccount.accountName} into ${counterAccount.accountName} posted.`
+          : `Vendor bill of ₦${numAmount.toLocaleString()} from ${vendorAccount.accountName} posted to ${counterAccount.accountName}.`,
+      voucher: journalEntry,
+      vendorAccount,
+      counterAccount,
+    });
+  } catch (error) {
+    console.error("Vendor Bill Error:", error.message);
+    res.status(500).json({ message: "Failed to record vendor bill." });
+  }
+};
+
+// RECORD NEW CUSTOMER INVOICE (DR Customer / CR Revenue) OR CASH ADVANCE/LOAN GIVEN (DR Customer / CR Bank)
+export const executeCustomerCharge = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { customerAccountId, counterAccountId, mode = 'invoice', amount, description, entryDate } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (!numAmount || numAmount <= 0) {
+      return res.status(400).json({ message: "Amount must be greater than zero." });
+    }
+
+    if (!['invoice', 'advance'].includes(mode)) {
+      return res.status(400).json({ message: "Invalid charge mode. Use 'invoice' or 'advance'." });
+    }
+
+    const customerAccount = await Account.findOne({ _id: customerAccountId, user: userId });
+    const counterAccount = await Account.findOne({ _id: counterAccountId, user: userId });
+
+    if (!customerAccount || !counterAccount) {
+      return res.status(404).json({ message: "Customer or offsetting account could not be found." });
+    }
+
+    if (String(customerAccount._id) === String(counterAccount._id)) {
+      return res.status(400).json({ message: "Customer account and offsetting account cannot be the same." });
+    }
+
+    if (mode === 'advance' && (counterAccount.balance || 0) < numAmount) {
+      return res.status(400).json({
+        message: `Insufficient funds in ${counterAccount.accountName}. Available: ₦${(counterAccount.balance || 0).toLocaleString()}, Required: ₦${numAmount.toLocaleString()}`,
+      });
+    }
+
+    // Check System Lock & Customers Fiscal Period Lock
+    const user = await User.findById(userId);
+    if (user?.nodeConfiguration?.systemLock) {
+      return res.status(403).json({ message: "Ledger posting suspended: Node system lock is active." });
+    }
+    const txDate = entryDate ? new Date(entryDate) : new Date();
+    let coords;
+    try {
+      coords = await assertPostingAllowed(userId, txDate, 'customers');
+    } catch (fiscalErr) {
+      return res.status(fiscalErr.status || 403).json({ message: fiscalErr.message });
+    }
+
+    const nextSeq = await getNextSequenceNumber(userId);
+    const voucherNumber = `TI-V-${nextSeq}`;
+    const batchId = `TI-${nextSeq}`;
+    const journalType = mode === 'advance' ? 'DEBT' : 'CUST';
+
+    const defaultDesc =
+      mode === 'advance'
+        ? `Cash Advance / Loan given to ${customerAccount.accountName} via ${counterAccount.accountName}`
+        : `Invoice billed to ${customerAccount.accountName} (${counterAccount.accountName})`;
+
+    const lines = [
+      {
+        date: txDate,
+        voucherLineNumber: '1.0',
+        company: 'TI',
+        accountType: 'Customer',
+        account: customerAccount._id,
+        accountCode: customerAccount.accountCode,
+        accountName: customerAccount.accountName,
+        category: 'Asset',
+        description: description || defaultDesc,
+        debit: numAmount,
+        credit: 0,
+        offsetCompany: 'TI',
+        offsetAccountType: mode === 'advance' ? 'Bank' : 'Ledger',
+        offsetAccount: counterAccount._id,
+        offsetAccountCode: counterAccount.accountCode,
+        offsetAccountName: counterAccount.accountName,
+        offsetCategory: counterAccount.category,
+      },
+    ];
+
+    const journalEntry = new JournalEntry({
+      user: userId,
+      voucherNumber,
+      batchId,
+      name: journalType,
+      journalType,
+      description: description || defaultDesc,
+      entryDate: txDate,
+      fiscalPeriod: coords.fiscalPeriod,
+      fiscalYear: coords.fiscalYear,
+      status: 'Posted',
+      postedAt: new Date(),
+      modifiedBy: req.user.fullName || 'Admin',
+      lines,
+      totalDebit: numAmount,
+      totalCredit: numAmount,
+    });
+
+    await journalEntry.save();
+
+    // Debit increases Customer Receivable (Asset); Credit increases Revenue OR decreases Bank (Asset)
+    applyBalanceImpact(customerAccount, numAmount, 0);
+    applyBalanceImpact(counterAccount, 0, numAmount);
+    await customerAccount.save();
+    await counterAccount.save();
+
+    res.status(200).json({
+      message:
+        mode === 'advance'
+          ? `Loan / advance of ₦${numAmount.toLocaleString()} to ${customerAccount.accountName} via ${counterAccount.accountName} posted.`
+          : `Invoice of ₦${numAmount.toLocaleString()} billed to ${customerAccount.accountName} under ${counterAccount.accountName}.`,
+      voucher: journalEntry,
+      customerAccount,
+      counterAccount,
+    });
+  } catch (error) {
+    console.error("Customer Charge Error:", error.message);
+    res.status(500).json({ message: "Failed to record customer invoice or advance." });
+  }
+};

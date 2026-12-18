@@ -21,13 +21,15 @@ import {
   Lock,
 } from 'lucide-react';
 
-const formatNaira = (val) =>
-  `₦${(Number(val) || 0).toLocaleString('en-NG', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+const formatNaira = (val, hidden = false) =>
+  hidden
+    ? '••••••'
+    : `₦${(Number(val) || 0).toLocaleString('en-NG', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
 
-const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
+const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidden = false }) => {
   const [accounts, setAccounts] = useState([]);
   const [journals, setJournals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,11 +41,22 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
   // Modals & Drawers
   const [payModalOpen, setPayModalOpen] = useState(false);
+  const [billModalOpen, setBillModalOpen] = useState(false);
   const [newVendorModalOpen, setNewVendorModalOpen] = useState(false);
   const [statementAccount, setStatementAccount] = useState(null);
   const [statementData, setStatementData] = useState(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
+
+  // Record Vendor Bill / Borrowing Form State
+  const [billMode, setBillMode] = useState('expense'); // 'expense' (Credit Purchase) | 'borrowing' (Cash Loan Received)
+  const [billVendorId, setBillVendorId] = useState('');
+  const [billCounterId, setBillCounterId] = useState('');
+  const [billAmount, setBillAmount] = useState('');
+  const [billDesc, setBillDesc] = useState('');
+  const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
+  const [billLoading, setBillLoading] = useState(false);
+  const [billMessage, setBillMessage] = useState(null);
 
   // Settlement Form State
   const [selectedVendorId, setSelectedVendorId] = useState('');
@@ -220,7 +233,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
     return displayedTransactions.slice(start, start + pageSize);
   }, [displayedTransactions, currentPage, pageSize]);
 
-  // Banks for paying out
+  // Banks for paying out & borrowing into
   const banks = useMemo(
     () =>
       accounts.filter(
@@ -228,6 +241,12 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
           a.category === 'Asset' &&
           (a.accountCode?.startsWith('14') || a.accountCode?.startsWith('10') || a.accountCode?.startsWith('11'))
       ),
+    [accounts]
+  );
+
+  // Expense categories for Credit Purchases / Vendor Bills
+  const expenseAccounts = useMemo(
+    () => accounts.filter((a) => a.category === 'Expense' || a.accountCode?.startsWith('5')),
     [accounts]
   );
 
@@ -260,6 +279,69 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       return { label: 'Credit / Loan Facility', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20' };
     }
     return { label: 'Personal Obligation', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' };
+  };
+
+  // Open Record Bill / Borrowing Modal
+  const openBillModal = (vendorId = '', defaultMode = 'expense') => {
+    const targetList = filterMode === 'trade' ? tradeVendors : allPayables;
+    const chosenId = vendorId || targetList[0]?._id || allPayables[0]?._id || '';
+    const found = allPayables.find((v) => v._id === chosenId);
+    const inferredMode = found?.accountCode?.startsWith('23') ? 'borrowing' : defaultMode;
+
+    setBillMode(inferredMode);
+    setBillVendorId(chosenId);
+    setBillCounterId(
+      inferredMode === 'borrowing' ? banks[0]?._id || '' : expenseAccounts[0]?._id || ''
+    );
+    setBillAmount('');
+    setBillDesc('');
+    setBillDate(new Date().toISOString().split('T')[0]);
+    setBillMessage(null);
+    setBillModalOpen(true);
+  };
+
+  // Submit Vendor Bill / Borrowing
+  const handleExecuteBill = async (e) => {
+    e.preventDefault();
+    if (!billVendorId || !billCounterId || !(parseFloat(billAmount) > 0)) {
+      setBillMessage({ type: 'error', text: 'Please select vendor, offsetting account, and enter a valid amount.' });
+      return;
+    }
+
+    setBillLoading(true);
+    setBillMessage(null);
+    setActionLoading({
+      message: billMode === 'borrowing' ? 'Recording Loan / Borrowing...' : 'Posting Vendor Bill...',
+      submessage:
+        billMode === 'borrowing'
+          ? 'Debiting bank cash, crediting lender liability, and posting voucher...'
+          : 'Debiting expense account (P&L), crediting vendor payable, and sealing voucher...',
+    });
+
+    try {
+      const res = await API.post('/journal/vendor-bill', {
+        vendorAccountId: billVendorId,
+        counterAccountId: billCounterId,
+        mode: billMode,
+        amount: parseFloat(billAmount),
+        description: billDesc,
+        entryDate: billDate,
+      });
+
+      setBillMessage({ type: 'success', text: res.data.message });
+      await fetchData();
+      setTimeout(() => {
+        setBillModalOpen(false);
+      }, 1100);
+    } catch (err) {
+      setBillMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to post vendor bill.',
+      });
+    } finally {
+      setBillLoading(false);
+      setActionLoading(null);
+    }
   };
 
   // Open Pay Vendor Modal
@@ -480,6 +562,15 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
 
           {/* ACTION PANE */}
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => openBillModal()}
+              disabled={allPayables.length === 0}
+              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 shadow-lg shadow-amber-600/20 disabled:opacity-50 transition-all"
+            >
+              <Plus size={14} />
+              Record Bill / Loan
+            </button>
+
             <button
               onClick={() => openPayModal()}
               disabled={allPayables.length === 0}
@@ -838,6 +929,193 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab }) => {
           isDarkMode={isDarkMode}
         />
       </div>
+
+      {/* ============================================================ */}
+      {/* RECORD VENDOR BILL / BORROWING MODAL (ACCRUAL ACCOUNTING) */}
+      {/* ============================================================ */}
+      {billModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setBillModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden ${isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-900'}`}
+          >
+            <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-600/20 text-amber-500 flex items-center justify-center">
+                  <Receipt size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black uppercase tracking-tight">Record Vendor Bill / Borrowing</h3>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    {billMode === 'expense'
+                      ? 'Accrual Purchase: DR Expense (P&L) ↔ CR Vendor Payable'
+                      : 'Cash Borrowed: DR Bank Cash ↔ CR Lender Liability'}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setBillModalOpen(false)} className="p-2 text-slate-500 hover:text-white">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteBill} className="p-6 space-y-4">
+              {billMessage && (
+                <div className={`p-3 rounded-xl text-xs font-bold border flex items-center gap-2 ${
+                  billMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                }`}>
+                  {billMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+                  <span>{billMessage.text}</span>
+                </div>
+              )}
+
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBillMode('expense');
+                    setBillCounterId(expenseAccounts[0]?._id || '');
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                    billMode === 'expense'
+                      ? 'bg-amber-600 border-amber-500 text-white'
+                      : isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Credit Purchase (Bill)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBillMode('borrowing');
+                    setBillCounterId(banks[0]?._id || '');
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                    billMode === 'borrowing'
+                      ? 'bg-blue-600 border-blue-500 text-white'
+                      : isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Loan / Cash Borrowed
+                </button>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  {billMode === 'expense' ? 'Vendor (Credit — Increases Payable)' : 'Lender (Credit — Increases Loan)'}
+                </label>
+                <select
+                  value={billVendorId}
+                  onChange={(e) => setBillVendorId(e.target.value)}
+                  className={`w-full mt-1.5 p-3 rounded-xl text-xs font-bold outline-none border transition-all ${
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
+                  }`}
+                >
+                  {allPayables.map((v) => (
+                    <option key={v._id} value={v._id}>
+                      {v.accountCode} — {v.accountName} (Current Owed: ₦{(v.balance || 0).toLocaleString()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  {billMode === 'expense'
+                    ? 'Expense Category (Debit — Hits P&L Immediately)'
+                    : 'Deposit Into Bank Account (Debit — Increases Cash)'}
+                </label>
+                <select
+                  value={billCounterId}
+                  onChange={(e) => setBillCounterId(e.target.value)}
+                  className={`w-full mt-1.5 p-3 rounded-xl text-xs font-bold outline-none border transition-all ${
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
+                  }`}
+                >
+                  {(billMode === 'expense' ? expenseAccounts : banks).map((acc) => (
+                    <option key={acc._id} value={acc._id}>
+                      {acc.accountCode} — {acc.accountName} (Bal: ₦{(acc.balance || 0).toLocaleString()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Amount (₦) *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    value={billAmount}
+                    onChange={(e) => setBillAmount(e.target.value)}
+                    placeholder="0.00"
+                    required
+                    className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-amber-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-amber-600 focus:border-blue-600'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Posting Date
+                  </label>
+                  <input
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                    className={`w-full mt-1.5 p-3 rounded-xl text-xs font-bold outline-none border transition-all ${
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Description / Memo
+                </label>
+                <input
+                  type="text"
+                  value={billDesc}
+                  onChange={(e) => setBillDesc(e.target.value)}
+                  placeholder={
+                    billMode === 'expense'
+                      ? 'e.g. Tailored native wear purchased on credit'
+                      : 'e.g. Short-term loan received into Opay'
+                  }
+                  className={`w-full mt-1.5 p-3 rounded-xl text-xs font-bold outline-none border transition-all ${
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
+                  }`}
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setBillModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={billLoading || !(parseFloat(billAmount) > 0)}
+                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/20 disabled:opacity-50 transition-all"
+                >
+                  {billLoading ? 'Posting...' : billMode === 'expense' ? 'Post Vendor Bill' : 'Record Borrowing'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================ */}
       {/* PAY VENDOR MODAL */}

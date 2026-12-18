@@ -10,7 +10,9 @@ import {
   reverseJournalEntry,
   executeBankTransfer,
   executeCustomerPayment,
+  executeCustomerCharge,
   executeVendorPayment,
+  executeVendorBill,
 } from '../controllers/journalController.js';
 
 const router = express.Router();
@@ -19,7 +21,9 @@ router.use(protect);
 
 router.post('/transfer', executeBankTransfer);
 router.post('/customer-payment', executeCustomerPayment);
+router.post('/customer-charge', executeCustomerCharge);
 router.post('/vendor-payment', executeVendorPayment);
+router.post('/vendor-bill', executeVendorBill);
 router.get('/', getJournalEntries);
 router.get('/:id', getJournalEntryById);
 router.post('/', createJournalEntry);

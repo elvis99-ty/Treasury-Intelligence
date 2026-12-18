@@ -464,11 +464,11 @@ const Dashboard = () => {
           )}
 
           {activeTab === 'Customers' && (
-            <CustomersManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
+            <CustomersManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} balancesHidden={balancesHidden} />
           )}
 
           {activeTab === 'Vendors' && (
-            <VendorsManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
+            <VendorsManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} balancesHidden={balancesHidden} />
           )}
 
           {activeTab === 'Journal' && (
