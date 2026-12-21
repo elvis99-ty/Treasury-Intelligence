@@ -208,7 +208,11 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
           <button
             onClick={exportExcel}
             disabled={!report}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-emerald-600/20 disabled:opacity-50"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold tracking-wider uppercase transition-all disabled:opacity-50 ${
+              isDarkMode
+                ? 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-200'
+                : 'border-slate-200 bg-white hover:bg-slate-100 text-slate-700'
+            }`}
           >
             <FileSpreadsheet size={14} /> Export to Excel
           </button>
@@ -226,14 +230,14 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
             {/* 1. Total Revenue Card */}
             <div className={`p-6 rounded-2xl border ${theme.card}`}>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
                   Total Inflow (Revenue)
                 </span>
-                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-500">
-                  <TrendingUp size={18} />
+                <div className={`p-2 rounded-lg border ${isDarkMode ? 'bg-slate-800/70 border-slate-700/60 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                  <TrendingUp size={16} />
                 </div>
               </div>
-              <p className={`text-3xl font-black tracking-tight ${theme.header}`}>
+              <p className={`text-3xl font-bold font-mono tracking-tight ${theme.header}`}>
                 ₦{report.summary.totalRevenue.toLocaleString()}
               </p>
               <p className={`text-[11px] ${theme.subText} mt-2 flex items-center gap-1`}>
@@ -245,7 +249,7 @@ const ProfitLossReport = ({ isDarkMode = true }) => {
             {/* 2. Total Expenses Card */}
             <div className={`p-6 rounded-2xl border ${theme.card}`}>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
                   Total Outflow (Expenses)
                 </span>
                 <div className="p-2 rounded-lg bg-rose-500/10 text-rose-500">

@@ -124,12 +124,12 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
   const getInstitutionType = (name) => {
     const lower = name.toLowerCase();
     if (lower.includes('opay') || lower.includes('palmpay') || lower.includes('kuda') || lower.includes('moniepoint') || lower.includes('piggyvest')) {
-      return { label: 'Fintech / Neobank', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' };
+      return { label: 'Fintech / Neobank', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
     }
     if (lower.includes('victechnologies') || lower.includes('corporate')) {
-      return { label: 'Corporate / Tech', color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20' };
+      return { label: 'Corporate / Tech', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
     }
-    return { label: 'Commercial Bank', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20' };
+    return { label: 'Commercial Bank', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
   };
 
   // Open Transfer Modal with optional pre-filled source or dest
@@ -334,7 +334,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => openTransferModal()}
-              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all"
+              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-2 transition-all"
             >
               <ArrowRightLeft size={14} />
               Bank Transfer
@@ -399,13 +399,13 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
         {/* Top Liquidity Vault */}
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Primary Cash Vault</span>
-            <Landmark size={16} className="text-cyan-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Primary Cash Vault</span>
+            <Landmark size={16} className="text-slate-400" />
           </div>
-          <div className="text-xl font-black tracking-tight truncate">
+          <div className="text-xl font-bold tracking-tight truncate">
             {topBank ? topBank.accountName : '—'}
           </div>
-          <p className="text-[10px] text-cyan-400 font-mono font-bold mt-1">
+          <p className="text-[11px] text-slate-400 font-mono font-semibold mt-1">
             {topBank ? `₦${(topBank.balance || 0).toLocaleString()} (${totalLiquid > 0 ? (((topBank.balance || 0) / totalLiquid) * 100).toFixed(1) : 0}%)` : '—'}
           </p>
         </div>
@@ -413,28 +413,28 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
         {/* Fintech / Neobanks */}
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Fintech &amp; Wallets</span>
-            <CreditCard size={16} className="text-purple-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Fintech &amp; Wallets</span>
+            <CreditCard size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-purple-400">
+          <div className="text-2xl font-bold font-mono tracking-tight">
             ₦{fintechTotal.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
-            Palmpay &amp; Opay mobile mobility pool
+            Mobile &amp; neobank liquidity pool
           </p>
         </div>
 
         {/* Commercial Banks Reserve */}
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Commercial Reserves</span>
-            <Layers size={16} className="text-amber-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Commercial Reserves</span>
+            <Layers size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-amber-400">
+          <div className="text-2xl font-bold font-mono tracking-tight">
             ₦{(totalLiquid - fintechTotal).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
-            {bankAccounts.length - 2} Tier-1 &amp; Tier-2 institutions
+            {Math.max(0, bankAccounts.length - 2)} Tier-1 &amp; Tier-2 institutions
           </p>
         </div>
       </div>
@@ -443,19 +443,18 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
       <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-slate-900/40 border-slate-800/80' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <PieChart size={14} className="text-blue-500" />
-            <span className="text-[11px] font-black uppercase tracking-widest">Liquidity Concentration &amp; Exposure</span>
+            <PieChart size={14} className="text-slate-400" />
+            <span className="text-[11px] font-bold uppercase tracking-widest">Liquidity Concentration &amp; Exposure</span>
           </div>
           <span className="text-[10px] font-mono text-slate-500">100% Normalized</span>
         </div>
 
-        {/* Stacked Progress Bar */}
-        <div className="h-3 w-full bg-slate-800/50 rounded-full overflow-hidden flex">
+        {/* Stacked Progress Bar (Restrained Blue-to-Slate Scale) */}
+        <div className="h-2.5 w-full bg-slate-800/50 rounded-full overflow-hidden flex gap-0.5">
           {bankAccounts.map((b, i) => {
             const pct = totalLiquid > 0 ? ((b.balance || 0) / totalLiquid) * 100 : 0;
             if (pct <= 0) return null;
-            // Cycle through vibrant colors
-            const colors = ['bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-amber-500', 'bg-cyan-500', 'bg-rose-500', 'bg-indigo-500', 'bg-teal-500'];
+            const colors = ['bg-blue-600', 'bg-blue-500', 'bg-blue-400', 'bg-slate-400', 'bg-slate-500', 'bg-slate-600', 'bg-slate-700'];
             const colorClass = colors[i % colors.length];
             return (
               <div
@@ -468,7 +467,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
           })}
         </div>
 
-        {/* Top 4 Legend Badges */}
+        {/* Top 5 Legend Badges */}
         <div className="flex flex-wrap items-center gap-4 mt-3 text-[10px] font-mono">
           {bankAccounts
             .filter((b) => (b.balance || 0) > 0)
@@ -476,11 +475,11 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             .slice(0, 5)
             .map((b, i) => {
               const pct = totalLiquid > 0 ? (((b.balance || 0) / totalLiquid) * 100).toFixed(1) : 0;
-              const dots = ['bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-amber-500', 'bg-cyan-500'];
+              const dots = ['bg-blue-600', 'bg-blue-500', 'bg-blue-400', 'bg-slate-400', 'bg-slate-500'];
               return (
                 <div key={b._id} className="flex items-center gap-1.5">
                   <div className={`w-2 h-2 rounded-full ${dots[i % dots.length]}`} />
-                  <span className="font-bold">{b.accountName}:</span>
+                  <span className="font-semibold">{b.accountName}:</span>
                   <span className="text-slate-400">{pct}%</span>
                 </div>
               );
@@ -880,7 +879,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                 <button
                   type="submit"
                   disabled={transferLoading || transferNum <= 0}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 disabled:opacity-50 transition-all flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all flex items-center gap-2"
                 >
                   {transferLoading ? (
                     <>
@@ -908,8 +907,8 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
           <div className={`w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden ${isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-900'}`}>
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-600/20 text-emerald-500 flex items-center justify-center">
-                  <Plus size={20} />
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
+                  <Plus size={18} />
                 </div>
                 <div>
                   <h3 className="text-base font-black uppercase tracking-tight">Register New Bank</h3>
@@ -978,7 +977,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                 <button
                   type="submit"
                   disabled={newBankLoading || !newBankName.trim() || !(parseFloat(newBankBalance) > 0)}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
                   {newBankLoading ? 'Registering...' : 'Register Vault Node'}
                 </button>
@@ -1033,7 +1032,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   setStatementDrawerAccount(null);
                   openTransferModal(statementDrawerAccount._id, '');
                 }}
-                className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 transition-all shadow-md shadow-blue-600/20"
+                className="px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 transition-all"
               >
                 <ArrowRightLeft size={12} />
                 Transfer From This Account

@@ -295,11 +295,13 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
       {/* HEADER */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">
-            <Crown size={12} />
+          <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[10px] font-bold uppercase tracking-widest mb-2 ${
+            isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'
+          }`}>
+            <Crown size={12} className="text-blue-500" />
             Super Admin Oversight · Metadata &amp; Health Only
           </div>
-          <h2 className={`text-2xl font-black tracking-tight ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+          <h2 className={`text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
             Platform Control Center
           </h2>
           <p className={`text-sm mt-1 ${subText}`}>
@@ -325,7 +327,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
           <button
             type="button"
             onClick={() => fetchOverview(true)}
-            className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-amber-600/20 transition-all"
+            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all"
           >
             <RefreshCw size={14} />
             Refresh
@@ -360,20 +362,18 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
       <div className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 ${cardBg}`}>
         <div className="flex items-center gap-3">
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              health.mongoConnected
-                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+              isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
             }`}
           >
             <Database size={18} />
           </div>
           <div>
             <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>MongoDB Atlas</p>
-            <p className="text-xs font-black flex items-center gap-1.5 mt-0.5">
+            <p className="text-xs font-bold flex items-center gap-1.5 mt-0.5">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  health.mongoConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                  health.mongoConnected ? 'bg-emerald-500' : 'bg-rose-500'
                 }`}
               />
               {health.mongoState || 'Unknown'}
@@ -383,41 +383,43 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
         <div className="flex items-center gap-3">
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              health.smtpConfigured
-                ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+              isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
             }`}
           >
             <Mail size={18} />
           </div>
           <div>
             <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>OTP Email Delivery</p>
-            <p className="text-xs font-black mt-0.5">
+            <p className="text-xs font-bold mt-0.5">
               {health.smtpConfigured ? 'SMTP Configured' : 'Console Fallback Only'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+            isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+          }`}>
             <Activity size={18} />
           </div>
           <div>
             <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>API Uptime</p>
-            <p className="text-xs font-black font-mono mt-0.5">
+            <p className="text-xs font-bold font-mono mt-0.5">
               {formatUptime(health.uptimeSeconds)} · <span className="uppercase">{health.nodeEnv}</span>
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+            isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+          }`}>
             <ShieldCheck size={18} />
           </div>
           <div>
             <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Privacy Shield</p>
-            <p className="text-xs font-black text-amber-400 mt-0.5">
+            <p className="text-xs font-bold mt-0.5">
               Balances &amp; Ledgers Private
             </p>
           </div>
@@ -426,54 +428,54 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
       {/* 4 KPI CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+        <div className={`p-5 rounded-2xl border ${cardBg}`}>
           <div className="flex items-center justify-between mb-2">
-            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Registered Users</p>
-            <Users size={16} className="text-blue-500" />
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Registered Users</p>
+            <Users size={16} className="text-slate-400" />
           </div>
-          <p className={`text-3xl font-black ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+          <p className={`text-3xl font-bold font-mono ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
             {kpis.totalUsers || 0}
           </p>
-          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+          <p className={`text-[11px] font-medium mt-2 ${subText}`}>
             {kpis.superAdminCount || 0} Super Admin · {Math.max(0, (kpis.totalUsers || 0) - (kpis.superAdminCount || 0))} Members
           </p>
         </div>
 
-        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+        <div className={`p-5 rounded-2xl border ${cardBg}`}>
           <div className="flex items-center justify-between mb-2">
-            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Verified &amp; Onboarded</p>
-            <UserCheck size={16} className="text-emerald-500" />
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Verified &amp; Onboarded</p>
+            <UserCheck size={16} className="text-slate-400" />
           </div>
-          <p className="text-3xl font-black text-emerald-400">
+          <p className={`text-3xl font-bold font-mono ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
             {kpis.onboardedUsers || 0}
           </p>
-          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+          <p className={`text-[11px] font-medium mt-2 ${subText}`}>
             {kpis.verifiedUsers || 0} OTP Verified · {kpis.totalAccounts || 0} Total Accounts
           </p>
         </div>
 
-        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+        <div className={`p-5 rounded-2xl border ${cardBg}`}>
           <div className="flex items-center justify-between mb-2">
-            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Pending OTP / Setup</p>
-            <Clock size={16} className="text-amber-500" />
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Pending OTP / Setup</p>
+            <Clock size={16} className="text-slate-400" />
           </div>
-          <p className="text-3xl font-black text-amber-400">
+          <p className={`text-3xl font-bold font-mono ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
             {(kpis.pendingVerification || 0) + (kpis.pendingOnboarding || 0)}
           </p>
-          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+          <p className={`text-[11px] font-medium mt-2 ${subText}`}>
             {kpis.pendingVerification || 0} Unverified · {kpis.pendingOnboarding || 0} Awaiting Onboarding
           </p>
         </div>
 
-        <div className={`p-5 rounded-3xl border ${cardBg}`}>
+        <div className={`p-5 rounded-2xl border ${cardBg}`}>
           <div className="flex items-center justify-between mb-2">
-            <p className={`text-[10px] font-black uppercase tracking-widest ${subText}`}>Platform Vouchers</p>
-            <FileSpreadsheet size={16} className="text-indigo-400" />
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Platform Vouchers</p>
+            <FileSpreadsheet size={16} className="text-slate-400" />
           </div>
-          <p className={`text-3xl font-black ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+          <p className={`text-3xl font-bold font-mono ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
             {kpis.postedVouchers || 0}
           </p>
-          <p className={`text-[11px] font-semibold mt-2 ${subText}`}>
+          <p className={`text-[11px] font-medium mt-2 ${subText}`}>
             Posted · {kpis.draftVouchers || 0} Drafts · {kpis.suspendedUsers || 0} Suspended
           </p>
         </div>
@@ -534,19 +536,19 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className={`border-b ${borderCol}`}>
-                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   User Account
                 </th>
-                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   Verification &amp; Status
                 </th>
-                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   Ledger Footprint (Counts Only)
                 </th>
-                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   Joined / Last Login
                 </th>
-                <th className="px-5 py-3.5 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-right ${subText}`}>
                   Admin Controls
                 </th>
               </tr>
@@ -578,10 +580,10 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
-                              isSuper
-                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                                : 'bg-blue-600/15 text-blue-400 border border-blue-500/25'
+                            className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
+                              isDarkMode
+                                ? 'bg-slate-950 border-slate-800 text-slate-200'
+                                : 'bg-slate-100 border-slate-200 text-slate-700'
                             }`}
                           >
                             {(u.fullName || u.email || 'U').charAt(0).toUpperCase()}
@@ -592,12 +594,14 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                                 {u.fullName}
                               </p>
                               {isSuper && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-black uppercase tracking-wider">
-                                  <Crown size={9} /> Super Admin
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${
+                                  isDarkMode ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
+                                }`}>
+                                  <Crown size={9} className="text-blue-500" /> Super Admin
                                 </span>
                               )}
                               {isSelf && (
-                                <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-[9px] font-black uppercase">
+                                <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500 text-[9px] font-bold uppercase">
                                   You
                                 </span>
                               )}
@@ -698,7 +702,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                               type="button"
                               onClick={() => requestManualVerify(u)}
                               title="Manually approve OTP verification"
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all"
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all"
                             >
                               <KeyRound size={11} />
                               Verify

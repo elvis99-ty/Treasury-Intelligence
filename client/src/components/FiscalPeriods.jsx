@@ -422,7 +422,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
           {activeFY && !activeFY.isYearClosed && (
             <button
               onClick={openYearEndCloseModal}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-amber-600/20 transition-all"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider transition-all"
             >
               <Flag size={13} />
               <span>Year-End Close</span>
@@ -433,7 +433,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
             onClick={exportExcel}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold ${ui.btnSecondary}`}
           >
-            <FileSpreadsheet size={14} className="text-emerald-500" />
+            <FileSpreadsheet size={14} />
             <span>Excel</span>
           </button>
 
@@ -887,7 +887,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                   {yearEndPreview.retainedEarningsAccount && (
                     <div className={`p-4 rounded-xl border ${ui.cardSoft} flex items-center justify-between flex-wrap gap-2 text-xs`}>
                       <div>
-                        <span className="font-mono font-bold text-purple-400">
+                        <span className="font-mono font-bold text-slate-300">
                           {yearEndPreview.retainedEarningsAccount.code}
                         </span>{' '}
                         <span className="font-bold">{yearEndPreview.retainedEarningsAccount.name}</span>
@@ -955,7 +955,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                       type="button"
                       disabled={yearEndPreview.blockingDraftCount > 0 || yearEndPreview.isYearClosed}
                       onClick={handleExecuteYearEndClose}
-                      className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-amber-600/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                     >
                       Execute FY {activeFY?.year} Close
                     </button>

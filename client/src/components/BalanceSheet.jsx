@@ -214,7 +214,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
           <button
             onClick={exportExcel}
             disabled={!report}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-emerald-600/20 disabled:opacity-40 transition-all"
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold uppercase tracking-wider disabled:opacity-40 transition-all ${ui.btnSecondary}`}
           >
             <FileSpreadsheet size={14} />
             <span>Excel</span>
@@ -259,8 +259,8 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
           {/* 4 KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">Total Assets</p>
-              <p className={`text-2xl font-black font-mono mt-1 ${ui.title}`}>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Total Assets</p>
+              <p className={`text-2xl font-bold font-mono mt-1 ${ui.title}`}>
                 {formatNaira(report.assets.totalAssets, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>
@@ -269,8 +269,8 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-rose-500">Total Liabilities</p>
-              <p className="text-2xl font-black font-mono mt-1 text-rose-400">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Total Liabilities</p>
+              <p className={`text-2xl font-bold font-mono mt-1 ${ui.title}`}>
                 {formatNaira(report.liabilities.totalLiabilities, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>
@@ -279,8 +279,8 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Net Worth (Equity)</p>
-              <p className="text-2xl font-black font-mono mt-1 text-emerald-400">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Net Worth (Equity)</p>
+              <p className={`text-2xl font-bold font-mono mt-1 ${report.equity.totalEquity >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                 {formatNaira(report.equity.totalEquity, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>
@@ -289,8 +289,8 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-purple-500">Cash / Debt Coverage</p>
-              <p className={`text-2xl font-black font-mono mt-1 ${ui.title}`}>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Cash / Debt Coverage</p>
+              <p className={`text-2xl font-bold font-mono mt-1 ${ui.title}`}>
                 {report.proof.liquidityCoverage ? `${report.proof.liquidityCoverage}x` : 'Debt-Free'}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>
@@ -305,10 +305,10 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
             <div className={`rounded-2xl border overflow-hidden ${ui.card}`}>
               <div className={`px-6 py-4 border-b flex items-center justify-between ${ui.border}`}>
                 <div>
-                  <h2 className={`text-sm font-black uppercase tracking-wider ${ui.title}`}>Assets</h2>
+                  <h2 className={`text-sm font-bold uppercase tracking-wider ${ui.title}`}>Assets</h2>
                   <p className={`text-[11px] ${ui.subText}`}>Resources owned &amp; receivables</p>
                 </div>
-                <span className="font-mono text-base font-black text-blue-400">
+                <span className={`font-mono text-base font-bold ${ui.title}`}>
                   {formatNaira(report.assets.totalAssets, balancesHidden)}
                 </span>
               </div>
@@ -317,7 +317,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
                 {renderGroup(
                   'Current Assets — Cash & Banks',
                   Landmark,
-                  'text-blue-400',
+                  'text-slate-400',
                   report.assets.cashAndBanks,
                   report.assets.totalCashAndBanks
                 )}
@@ -325,7 +325,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
                 {renderGroup(
                   'Current Assets — Customers / Receivables',
                   Users,
-                  'text-cyan-400',
+                  'text-slate-400',
                   report.assets.receivables,
                   report.assets.totalReceivables
                 )}
@@ -333,17 +333,17 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
                 {renderGroup(
                   'Non-Current Assets — Investments & Fixed',
                   Briefcase,
-                  'text-indigo-400',
+                  'text-slate-400',
                   report.assets.investmentsAndFixed,
                   report.assets.totalInvestmentsAndFixed
                 )}
               </div>
 
-              <div className={`px-6 py-4 border-t-2 flex items-center justify-between font-black ${
-                isDarkMode ? 'border-blue-500/40 bg-slate-950' : 'border-blue-500 bg-slate-100'
+              <div className={`px-6 py-4 border-t flex items-center justify-between font-bold ${
+                isDarkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-slate-50'
               }`}>
-                <span className="text-xs uppercase tracking-widest text-blue-400">Total Assets</span>
-                <span className="font-mono text-base text-blue-400">
+                <span className="text-xs uppercase tracking-widest text-slate-400">Total Assets</span>
+                <span className={`font-mono text-base ${ui.title}`}>
                   {formatNaira(report.assets.totalAssets, balancesHidden)}
                 </span>
               </div>
@@ -406,7 +406,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
                     {report.equity.accounts.map((acc) => (
                       <div key={acc.id || acc.code} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-[10px] font-bold text-purple-400 shrink-0">{acc.code}</span>
+                          <span className="font-mono text-[10px] font-semibold text-slate-400 shrink-0">{acc.code}</span>
                           <span className="font-medium truncate">{acc.name}</span>
                         </div>
                         <span className="font-mono font-bold shrink-0">

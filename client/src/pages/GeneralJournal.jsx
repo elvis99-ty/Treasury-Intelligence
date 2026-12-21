@@ -39,13 +39,13 @@ const JOURNAL_TYPES = [
   { code: "DEBT", name: "Personal Loans & Lending" },
 ];
 
-// Category styling badges for Chart of Accounts clarity
+// Category styling badges (restrained institutional neutral)
 const CATEGORY_STYLES = {
-  Asset: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  Liability: "bg-rose-500/15 text-rose-400 border-rose-500/30",
-  Equity: "bg-purple-500/15 text-purple-400 border-purple-500/30",
-  Revenue: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  Expense: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+  Asset: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  Liability: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  Equity: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  Revenue: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  Expense: "bg-slate-500/10 text-slate-400 border-slate-500/20",
 };
 
 // Infer accountType enum value for backend schema compatibility
@@ -943,7 +943,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                 setBanner({ type: "", text: "" });
                 setTimeout(() => typeInputRef.current?.focus(), 40);
               }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition-all"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all"
             >
               <Plus size={15} />
               <span>New Journal</span>
@@ -952,7 +952,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             <button
               onClick={() => handleOpenLines()}
               disabled={!selectedBatch && !isCreatingNew}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${ui.btnSecondary}`}
             >
               <span>Open Lines</span>
               <ArrowRight size={14} />
@@ -1439,7 +1439,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
               <button
                 onClick={handlePostVoucher}
                 disabled={actionLoading || !totals.isBalanced}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 title={
                   totals.isBalanced
                     ? "Post voucher to General Ledger"
@@ -1456,7 +1456,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             <button
               onClick={handleReverseVoucher}
               disabled={actionLoading}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-all"
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-all ${ui.btnSecondary}`}
               title="Create a mirrored Draft reversal entry to undo this posted voucher cleanly"
             >
               <RotateCcw size={14} />
@@ -1468,7 +1468,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             onClick={exportLinesToExcel}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${ui.btnSecondary}`}
           >
-            <FileSpreadsheet size={14} className="text-emerald-500" />
+            <FileSpreadsheet size={14} />
             <span>Excel</span>
           </button>
         </div>

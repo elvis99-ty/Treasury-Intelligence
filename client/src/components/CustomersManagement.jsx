@@ -511,7 +511,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <button
               onClick={() => openChargeModal()}
               disabled={customers.length === 0}
-              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 shadow-lg shadow-blue-600/20 disabled:opacity-50 transition-all"
+              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 disabled:opacity-50 transition-all"
             >
               <Plus size={14} />
               Record Invoice / Loan
@@ -520,7 +520,9 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <button
               onClick={() => openReceiveModal()}
               disabled={customers.length === 0}
-              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 disabled:opacity-50 transition-all"
+              className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border flex items-center gap-1.5 disabled:opacity-50 transition-all ${
+                isDarkMode ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
+              }`}
             >
               <ArrowDownLeft size={14} />
               Receive Cash
@@ -544,7 +546,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <button
               onClick={exportToExcel}
               className={`px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border flex items-center gap-1.5 transition-all ${
-                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-emerald-400' : 'border-slate-200 hover:bg-slate-100 text-emerald-600'
+                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-700'
               }`}
             >
               <Download size={14} />
@@ -569,10 +571,10 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Total Receivables</span>
-            <TrendingUp size={16} className="text-emerald-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Total Receivables</span>
+            <TrendingUp size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-emerald-400 font-mono">
+          <div className="text-2xl font-bold tracking-tight font-mono">
             {formatNaira(totalReceivables, balancesHidden)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
@@ -582,10 +584,10 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
 
         <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Posted AR Activity</span>
-            <Receipt size={16} className="text-blue-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Posted AR Activity</span>
+            <Receipt size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight font-mono">
+          <div className="text-2xl font-bold tracking-tight font-mono">
             {allCustomerTransactions.length}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
@@ -596,17 +598,17 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
         <div
           onClick={() => topCustomer && openStatementDrawer(topCustomer)}
           className={`p-5 rounded-2xl border transition-all cursor-pointer ${
-            isDarkMode ? 'bg-slate-900/60 border-slate-800 hover:border-emerald-500/40' : 'bg-white border-slate-200 shadow-sm hover:border-emerald-300'
+            isDarkMode ? 'bg-slate-900/60 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 shadow-sm hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Largest Receivable</span>
-            <Users size={16} className="text-cyan-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Largest Receivable</span>
+            <Users size={16} className="text-slate-400" />
           </div>
-          <div className="text-xl font-black tracking-tight truncate">
+          <div className="text-xl font-bold tracking-tight truncate">
             {topCustomer ? topCustomer.accountName : 'None'}
           </div>
-          <p className="text-[10px] text-emerald-400 font-mono font-bold mt-1">
+          <p className="text-[11px] text-slate-400 font-mono font-semibold mt-1">
             {topCustomer ? formatNaira(topCustomer.balance, balancesHidden) : '—'}
           </p>
         </div>
@@ -620,8 +622,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
               onClick={() => setViewTab('customers')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
                 viewTab === 'customers'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               All Customers ({customers.length})
@@ -630,8 +632,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
               onClick={() => setViewTab('transactions')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
                 viewTab === 'transactions'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Receipt size={13} />
@@ -921,7 +923,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                   }}
                   className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
                     chargeMode === 'invoice'
-                      ? 'bg-emerald-600 border-emerald-500 text-white'
+                      ? 'bg-blue-600 border-blue-500 text-white'
                       : isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'
                   }`}
                 >
@@ -1052,7 +1054,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 <button
                   type="submit"
                   disabled={chargeLoading || !(parseFloat(chargeAmount) > 0)}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 disabled:opacity-50 transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all"
                 >
                   {chargeLoading ? 'Posting...' : chargeMode === 'invoice' ? 'Post Invoice' : 'Post Advance'}
                 </button>
@@ -1076,7 +1078,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
           >
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-600/20 text-emerald-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
                   <ArrowDownLeft size={20} />
                 </div>
                 <div>
@@ -1210,7 +1212,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 <button
                   type="submit"
                   disabled={receiveLoading || !(parseFloat(receiptAmount) > 0)}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 disabled:opacity-50 transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all"
                 >
                   {receiveLoading ? 'Posting...' : 'Confirm Receipt'}
                 </button>
@@ -1234,7 +1236,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
           >
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-600/20 text-emerald-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
                   <UserPlus size={20} />
                 </div>
                 <div>
@@ -1299,7 +1301,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 <button
                   type="submit"
                   disabled={newCustLoading || !newCustName.trim()}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 disabled:opacity-50 transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all"
                 >
                   {newCustLoading ? 'Registering...' : 'Add Customer'}
                 </button>
@@ -1376,7 +1378,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                       setStatementAccount(null);
                       openReceiveModal(statementAccount._id);
                     }}
-                    className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white transition-all"
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all"
                   >
                     Receive Cash
                   </button>

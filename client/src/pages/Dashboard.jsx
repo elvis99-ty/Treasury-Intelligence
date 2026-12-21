@@ -340,24 +340,16 @@ const Dashboard = () => {
 
           {user?.role === 'superadmin' && (
             <div className={`pt-3 mt-3 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
-              <p className="px-4 mb-2 text-[9px] font-black uppercase tracking-[0.2em] text-amber-500/80">
+              <p className="px-4 mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">
                 Platform Oversight
               </p>
-              <button
+              <NavItem
+                isDarkMode={isDarkMode}
+                icon={<Crown size={18} />}
+                label="Super Admin"
+                active={activeTab === 'SuperAdmin'}
                 onClick={() => setActiveTab('SuperAdmin')}
-                className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${
-                  activeTab === 'SuperAdmin'
-                    ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                    : isDarkMode
-                    ? 'text-amber-400/90 hover:bg-amber-500/10'
-                    : 'text-amber-600 hover:bg-amber-50'
-                }`}
-              >
-                <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider">
-                  <Crown size={18} /> Super Admin
-                </div>
-                {activeTab === 'SuperAdmin' && <ChevronRight size={14} />}
-              </button>
+              />
             </div>
           )}
         </nav>
@@ -427,7 +419,7 @@ const Dashboard = () => {
                     {/* Matched Accounts */}
                     {searchResults.accounts.length > 0 && (
                       <div className="p-2">
-                        <p className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-blue-500 flex items-center gap-1.5">
+                        <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
                           <Layers size={11} /> Chart of Accounts ({searchResults.accounts.length})
                         </p>
                         {searchResults.accounts.map((acc) => (
@@ -444,14 +436,14 @@ const Dashboard = () => {
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-[11px] font-bold text-blue-400">
+                                <span className="font-mono text-[11px] font-semibold text-slate-400">
                                   {acc.accountCode}
                                 </span>
-                                <span className="text-xs font-bold truncate">{acc.accountName}</span>
+                                <span className="text-xs font-semibold truncate">{acc.accountName}</span>
                               </div>
                               <p className="text-[10px] text-slate-500">{acc.category}</p>
                             </div>
-                            <span className="font-mono text-xs font-bold shrink-0">
+                            <span className="font-mono text-xs font-semibold shrink-0">
                               {balancesHidden ? '₦ ••••••' : `₦${Number(acc.balance || 0).toLocaleString()}`}
                             </span>
                           </button>
@@ -462,7 +454,7 @@ const Dashboard = () => {
                     {/* Matched Vouchers */}
                     {searchResults.vouchers.length > 0 && (
                       <div className="p-2">
-                        <p className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
+                        <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
                           <FileText size={11} /> Journal Vouchers ({searchResults.vouchers.length})
                         </p>
                         {searchResults.vouchers.map((v) => (
@@ -479,14 +471,14 @@ const Dashboard = () => {
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-[11px] font-bold text-blue-400">
+                                <span className="font-mono text-[11px] font-semibold text-blue-500">
                                   {v.voucherNumber}
                                 </span>
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
                                     v.status === 'Posted'
-                                      ? 'bg-emerald-500/15 text-emerald-400'
-                                      : 'bg-amber-500/15 text-amber-400'
+                                      ? 'bg-emerald-500/10 text-emerald-500'
+                                      : 'bg-amber-500/10 text-amber-500'
                                   }`}
                                 >
                                   {v.status}
@@ -495,7 +487,7 @@ const Dashboard = () => {
                               <p className="text-xs font-medium truncate mt-0.5">{v.description}</p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="font-mono text-xs font-bold">
+                              <p className="font-mono text-xs font-semibold">
                                 {balancesHidden ? '₦ ••••••' : `₦${Number(v.totalDebit || 0).toLocaleString()}`}
                               </p>
                               <p className="text-[10px] text-slate-500">
@@ -523,7 +515,7 @@ const Dashboard = () => {
 
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
-              className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-yellow-500 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+              className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
               title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             >
               {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
@@ -652,14 +644,14 @@ const Dashboard = () => {
                 <p className={`text-xs font-bold uppercase tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
                   {user.fullName || "Admin Node"}
                 </p>
-                <p className={`text-[10px] font-bold uppercase tracking-wider ${user.role === 'superadmin' ? 'text-amber-400' : 'text-slate-500 font-medium'}`}>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   {user.role === 'superadmin' ? 'Super Admin' : 'Treasury Member'}
                 </p>
               </div>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white shadow-lg ${
-                user.role === 'superadmin'
-                  ? 'bg-amber-500 text-slate-950 shadow-amber-500/25'
-                  : 'bg-blue-600 shadow-blue-600/20'
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs border ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-700 text-slate-200'
+                  : 'bg-slate-900 border-slate-900 text-white'
               }`}>
                 {user.fullName?.charAt(0) || "A"}
               </div>
@@ -680,14 +672,14 @@ const Dashboard = () => {
                 </div>
                 <div className="flex gap-3">
                   <button
-                    onClick={() => setActiveTab('Journal')}
-                    className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition-all"
+                    onClick={() => navigateToTab('Journal')}
+                    className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all"
                   >
                     + Record Transaction
                   </button>
                   <button
-                    onClick={() => setActiveTab('Analytics')}
-                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest border transition-all ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
+                    onClick={() => navigateToTab('Analytics')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all ${isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-700'}`}
                   >
                     View P&L Report
                   </button>
@@ -698,9 +690,9 @@ const Dashboard = () => {
               {overviewLoading ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   {[...Array(4)].map((_, i) => (
-                    <div key={i} className={`p-6 rounded-[1.5rem] border animate-pulse ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <div className="h-3 w-24 bg-slate-700 rounded mb-3" />
-                      <div className="h-8 w-32 bg-slate-700 rounded mb-2" />
+                    <div key={i} className={`p-6 rounded-2xl border animate-pulse ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div className="h-3 w-24 bg-slate-800 rounded mb-3" />
+                      <div className="h-8 w-32 bg-slate-800 rounded mb-2" />
                       <div className="h-3 w-16 bg-slate-800 rounded" />
                     </div>
                   ))}
@@ -709,59 +701,59 @@ const Dashboard = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   {/* Liquid Capital */}
                   <div 
-                    onClick={() => setActiveTab('CashBank')}
-                    className={`p-6 rounded-[1.5rem] border cursor-pointer hover:border-blue-500/50 transition-all group ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}
+                    onClick={() => navigateToTab('CashBank')}
+                    className={`p-6 rounded-2xl border cursor-pointer transition-all group ${isDarkMode ? 'bg-slate-900/70 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'}`}
                     title="Open Cash and Bank Management"
                   >
-                    <div className="flex items-center justify-between text-slate-500 mb-1">
-                      <p className="text-[10px] font-bold uppercase tracking-widest">Liquid Capital</p>
-                      <ChevronRight size={14} className="group-hover:translate-x-1 text-blue-500 transition-transform" />
+                    <div className="flex items-center justify-between text-slate-500 mb-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider">Liquid Capital</p>
+                      <ChevronRight size={14} className="group-hover:translate-x-1 text-slate-400 group-hover:text-blue-500 transition-all" />
                     </div>
-                    <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                    <p className={`text-2xl font-bold font-mono mb-2 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
                       {balancesHidden ? '₦ ••••••' : `₦${(overviewData.liquidCapital || 0).toLocaleString()}`}
                     </p>
-                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">
+                    <span className="text-[11px] font-medium text-slate-500 group-hover:text-blue-500 transition-colors">
                       Cash &amp; Bank Accounts →
                     </span>
                   </div>
 
                   {/* Net Worth */}
-                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Net Worth</p>
-                    <p className={`text-2xl font-black mb-2 ${overviewData.netWorth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  <div className={`p-6 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider mb-2">Net Worth</p>
+                    <p className={`text-2xl font-bold font-mono mb-2 ${overviewData.netWorth >= 0 ? (isDarkMode ? 'text-white' : 'text-slate-900') : 'text-rose-500'}`}>
                       {balancesHidden ? '₦ ••••••' : `₦${(overviewData.netWorth || 0).toLocaleString()}`}
                     </p>
-                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-500/10 text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-500">
                       Assets − Liabilities
                     </span>
                   </div>
 
                   {/* This Month P&L */}
-                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">This Month P&L</p>
-                    <p className={`text-2xl font-black mb-2 ${overviewData.monthly?.isProfitable ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  <div className={`p-6 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider mb-2">This Month P&L</p>
+                    <p className={`text-2xl font-bold font-mono mb-2 ${overviewData.monthly?.isProfitable ? 'text-emerald-500' : 'text-rose-500'}`}>
                       {balancesHidden ? '₦ ••••••' : `${overviewData.monthly?.isProfitable ? '+' : '-'}₦${Math.abs(overviewData.monthly?.net || 0).toLocaleString()}`}
                     </p>
-                    <span className={`text-[10px] font-bold px-2 py-1 rounded-md ${overviewData.monthly?.isProfitable ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>
+                    <span className={`text-[11px] font-semibold ${overviewData.monthly?.isProfitable ? 'text-emerald-500' : 'text-rose-500'}`}>
                       {overviewData.monthly?.isProfitable ? '▲ Profit' : '▼ Loss'} · {overviewData.monthly?.margin || '0.0'}% margin
                     </span>
                   </div>
 
                   {/* Monthly Burn */}
-                  <div className={`p-6 rounded-[1.5rem] border transition-all ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">Monthly Burn</p>
-                    <p className={`text-2xl font-black mb-2 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                  <div className={`p-6 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider mb-2">Monthly Burn</p>
+                    <p className={`text-2xl font-bold font-mono mb-2 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
                       {balancesHidden ? '₦ ••••••' : `₦${(overviewData.monthly?.expense || 0).toLocaleString()}`}
                     </p>
-                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-rose-500/10 text-rose-500">
+                    <span className="text-[11px] font-medium text-slate-500">
                       Total Expenses This Month
                     </span>
                   </div>
                 </div>
               ) : (
-                <div className={`p-8 rounded-[1.5rem] border-2 border-dashed text-center ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                <div className={`p-8 rounded-2xl border border-dashed text-center ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
                   <p className="text-slate-500 text-sm">No ledger data yet. Post your first journal voucher to see live metrics.</p>
-                  <button onClick={() => setActiveTab('Journal')} className="mt-4 px-4 py-2 rounded-xl text-xs font-black uppercase bg-blue-600 text-white hover:bg-blue-500 transition-all">
+                  <button onClick={() => navigateToTab('Journal')} className="mt-4 px-4 py-2 rounded-xl text-xs font-bold uppercase bg-blue-600 text-white hover:bg-blue-500 transition-all">
                     Open General Journal
                   </button>
                 </div>
@@ -772,22 +764,22 @@ const Dashboard = () => {
                 <div>
                   <div className="flex justify-between items-center mb-4">
                     <div>
-                      <h3 className={`text-sm font-black uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : ''}`}>Recent Transactions</h3>
+                      <h3 className={`text-xs font-bold uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : 'text-slate-200'}`}>Recent Transactions</h3>
                       <p className="text-[11px] text-slate-500 mt-0.5">Click any row to inspect its full double-entry voucher</p>
                     </div>
-                    <button onClick={() => navigateToTab('Journal')} className="text-blue-500 text-xs font-bold hover:underline">
+                    <button onClick={() => navigateToTab('Journal')} className="text-blue-500 text-xs font-semibold hover:underline">
                       View All Vouchers →
                     </button>
                   </div>
-                  <div className={`rounded-[1.5rem] border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className={`rounded-2xl border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className={`border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Voucher</th>
-                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Description</th>
-                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Type</th>
-                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500">Date</th>
-                          <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">Amount (₦)</th>
+                        <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50/70'}`}>
+                          <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Voucher</th>
+                          <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Description</th>
+                          <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Type</th>
+                          <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Date</th>
+                          <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-right">Amount (₦)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -796,19 +788,19 @@ const Dashboard = () => {
                             key={tx._id || i}
                             onClick={() => (tx._id ? setSelectedVoucherId(tx._id) : navigateToTab('Journal'))}
                             title="Click to inspect full double-entry voucher"
-                            className={`border-b last:border-0 cursor-pointer transition-colors group ${isDarkMode ? 'border-slate-800/50 hover:bg-blue-500/5' : 'border-slate-50 hover:bg-blue-50/70'}`}
+                            className={`border-b last:border-0 cursor-pointer transition-colors group ${isDarkMode ? 'border-slate-800/50 hover:bg-slate-800/40' : 'border-slate-100 hover:bg-slate-50'}`}
                           >
-                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-bold group-hover:underline">{tx.voucherNumber}</td>
+                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-semibold group-hover:underline">{tx.voucherNumber}</td>
                             <td className="px-6 py-4 text-xs font-medium">{tx.description}</td>
                             <td className="px-6 py-4">
-                              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
                                 {tx.journalType}
                               </span>
                             </td>
                             <td className="px-6 py-4 text-xs text-slate-500">
                               {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}
                             </td>
-                            <td className="px-6 py-4 text-right font-mono text-xs font-bold">
+                            <td className="px-6 py-4 text-right font-mono text-xs font-semibold">
                               {balancesHidden ? '••••••' : `₦${(tx.amount || 0).toLocaleString()}`}
                             </td>
                           </tr>
@@ -822,30 +814,30 @@ const Dashboard = () => {
               {/* ACCOUNT SUMMARY STRIP */}
               {overviewData && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <div>
-                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Total Assets</p>
-                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                      <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Total Assets</p>
+                      <p className={`text-lg font-bold font-mono mt-1 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
                         {balancesHidden ? '••••••' : `₦${(overviewData.totalAssets || 0).toLocaleString()}`}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-blue-500/10 text-blue-500">ASSETS</span>
+                    <span className={`text-[10px] font-semibold px-2 py-1 rounded-md border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>ASSETS</span>
                   </div>
-                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <div>
-                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Total Liabilities</p>
-                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                      <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Total Liabilities</p>
+                      <p className={`text-lg font-bold font-mono mt-1 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
                         {balancesHidden ? '••••••' : `₦${(overviewData.totalLiabilities || 0).toLocaleString()}`}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-rose-500/10 text-rose-500">LIAB.</span>
+                    <span className={`text-[10px] font-semibold px-2 py-1 rounded-md border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>LIAB.</span>
                   </div>
-                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className={`p-4 rounded-2xl border flex justify-between items-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <div>
-                      <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Chart of Accounts</p>
-                      <p className={`text-lg font-black mt-1 ${!isDarkMode ? 'text-slate-900' : ''}`}>{overviewData.accountCount} Accounts</p>
+                      <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Chart of Accounts</p>
+                      <p className={`text-lg font-bold font-mono mt-1 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>{overviewData.accountCount} Accounts</p>
                     </div>
-                    <button onClick={() => setActiveTab('TrialBalance')} className="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-500/10 text-slate-400 hover:text-blue-500 transition-colors">
+                    <button onClick={() => navigateToTab('TrialBalance')} className={`text-[10px] font-semibold px-2.5 py-1 rounded-md border transition-colors ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-blue-600'}`}>
                       TRIAL BAL →
                     </button>
                   </div>
@@ -926,9 +918,15 @@ const Dashboard = () => {
 const NavItem = ({ icon, label, active = false, onClick, isDarkMode }) => (
   <button 
     onClick={onClick}
-    className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${active ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' : `text-slate-500 hover:bg-blue-500/5 ${!isDarkMode ? 'hover:text-blue-600' : ''}`}`}
+    className={`flex items-center justify-between w-full px-4 py-2.5 rounded-xl transition-all group ${
+      active
+        ? 'bg-blue-600 text-white'
+        : isDarkMode
+        ? 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    }`}
   >
-    <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider">
+    <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-wider">
       {icon} {label}
     </div>
     {active && <ChevronRight size={14} />}

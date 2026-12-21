@@ -221,7 +221,7 @@ export const forgotPassword = async (req, res) => {
 
     await sendOtpEmail(cleanEmail, resetOtp, 'Password Recovery');
 
-    res.status(200).json({ message: "Recovery sequence dispatched to your terminal/email." });
+    res.status(200).json({ message: "Verification code sent to your email address." });
   } catch (error) {
     console.error("Forgot Password Error:", error.message);
     res.status(500).json({ message: "Recovery protocol failure." });

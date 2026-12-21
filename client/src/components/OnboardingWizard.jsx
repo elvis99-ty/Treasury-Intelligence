@@ -211,7 +211,7 @@ const OnboardingWizard = () => {
       <div className="flex-1 flex flex-col h-screen">
         {/* Top Header */}
         <nav className={`h-20 border-b flex items-center justify-between px-10 shrink-0 ${isDarkMode ? 'border-white/5 bg-[#020408]' : 'border-slate-200 bg-white'}`}>
-          <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-lg border ${isDarkMode ? 'border-white/10 text-yellow-500' : 'border-slate-200 text-slate-600'}`}>
+          <button onClick={() => setIsDarkMode(!isDarkMode)} className={`p-2 rounded-lg border ${isDarkMode ? 'border-slate-800 text-slate-400 hover:text-slate-200' : 'border-slate-200 text-slate-600'}`}>
             {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <div className="flex items-center gap-6">
@@ -277,7 +277,7 @@ const OnboardingWizard = () => {
                 <button 
                   onClick={handleAddEntry} 
                   disabled={!currentName.trim() || (step === 1 && !(parseFloat(currentBalance.replace(/,/g, '')) > 0))}
-                  className="w-full bg-blue-600 text-white py-4 rounded-xl shadow-lg shadow-blue-600/20 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-blue-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-blue-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Plus size={18} /> Add to Ledger
                 </button>
@@ -294,7 +294,7 @@ const OnboardingWizard = () => {
               <button 
                 onClick={step === 7 ? handleActivate : () => setStep(step + 1)}
                 disabled={([1, 2, 3].includes(step) && stepInfo.list.length === 0) || isActivating}
-                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20 disabled:opacity-20 disabled:cursor-not-allowed"
+                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center gap-3 hover:bg-blue-500 transition-all disabled:opacity-20 disabled:cursor-not-allowed"
                 title={[1, 2, 3].includes(step) && stepInfo.list.length === 0 ? `Add at least one entry in ${stepInfo.title} before proceeding` : ''}
               >
                 {isActivating ? (

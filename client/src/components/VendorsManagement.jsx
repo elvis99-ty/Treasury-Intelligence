@@ -271,14 +271,14 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
     const lower = (name || '').toLowerCase();
     if (code?.startsWith('21')) {
       if (lower.includes('fashion') || lower.includes('wear') || lower.includes('design') || lower.includes('tailor')) {
-        return { label: 'Fashion & Wears', color: 'text-pink-400 bg-pink-500/10 border-pink-500/20' };
+        return { label: 'Fashion & Wears', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
       }
-      return { label: 'Trade Vendor', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' };
+      return { label: 'Trade Vendor', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
     }
     if (lower.includes('take') || lower.includes('loan') || lower.includes('credit')) {
-      return { label: 'Credit / Loan Facility', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20' };
+      return { label: 'Credit / Loan Facility', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
     }
-    return { label: 'Personal Obligation', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' };
+    return { label: 'Personal Obligation', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' };
   };
 
   // Open Record Bill / Borrowing Modal
@@ -565,7 +565,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <button
               onClick={() => openBillModal()}
               disabled={allPayables.length === 0}
-              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 shadow-lg shadow-amber-600/20 disabled:opacity-50 transition-all"
+              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 disabled:opacity-50 transition-all"
             >
               <Plus size={14} />
               Record Bill / Loan
@@ -574,7 +574,9 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <button
               onClick={() => openPayModal()}
               disabled={allPayables.length === 0}
-              className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white flex items-center gap-2 shadow-lg shadow-rose-600/20 disabled:opacity-50 transition-all"
+              className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border flex items-center gap-2 disabled:opacity-50 transition-all ${
+                isDarkMode ? 'border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200' : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
+              }`}
             >
               <ArrowUpRight size={14} />
               Settle / Pay Vendor
@@ -599,7 +601,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <button
               onClick={exportVendorsToExcel}
               className={`px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border flex items-center gap-1.5 transition-all ${
-                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-emerald-400' : 'border-slate-200 hover:bg-slate-100 text-emerald-600'
+                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-700'
               }`}
             >
               <Download size={14} />
@@ -624,10 +626,10 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Trade Vendors Owed</span>
-            <Truck size={16} className="text-pink-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Trade Vendors Owed</span>
+            <Truck size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-rose-400 font-mono">
+          <div className="text-2xl font-bold tracking-tight font-mono">
             {formatNaira(totalTradeOwed)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
@@ -637,10 +639,10 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
 
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Total Payables &amp; Loans</span>
-            <Layers size={16} className="text-amber-400" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Total Payables &amp; Loans</span>
+            <Layers size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-amber-400 font-mono">
+          <div className="text-2xl font-bold tracking-tight font-mono">
             {formatNaira(totalAllOwed)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
@@ -651,17 +653,17 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
         <div
           onClick={() => topPayable && openStatementDrawer(topPayable)}
           className={`p-5 rounded-2xl border transition-all cursor-pointer ${
-            isDarkMode ? 'bg-slate-900/60 border-slate-800 hover:border-rose-500/40' : 'bg-white border-slate-200 shadow-sm hover:border-rose-300'
+            isDarkMode ? 'bg-slate-900/60 border-slate-800 hover:border-slate-700' : 'bg-white border-slate-200 shadow-sm hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Largest Payable</span>
-            <ShieldAlert size={16} className="text-rose-500" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Largest Payable</span>
+            <ShieldAlert size={16} className="text-slate-400" />
           </div>
-          <div className="text-xl font-black tracking-tight truncate">
+          <div className="text-xl font-bold tracking-tight truncate">
             {topPayable ? topPayable.accountName : 'None'}
           </div>
-          <p className="text-[10px] text-rose-400 font-mono font-bold mt-1">
+          <p className="text-[11px] text-slate-400 font-mono font-semibold mt-1">
             {topPayable ? formatNaira(topPayable.balance) : '—'}
           </p>
         </div>
@@ -676,8 +678,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
               onClick={() => setFilterMode('all')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
                 filterMode === 'all'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               All Payables &amp; Loans ({allPayables.length})
@@ -686,8 +688,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
               onClick={() => setFilterMode('trade')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
                 filterMode === 'trade'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               Trade Vendors ({tradeVendors.length})
@@ -696,8 +698,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
               onClick={() => setFilterMode('transactions')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
                 filterMode === 'transactions'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Receipt size={13} />
@@ -944,7 +946,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
           >
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-600/20 text-amber-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
                   <Receipt size={20} />
                 </div>
                 <div>
@@ -981,7 +983,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                   }}
                   className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
                     billMode === 'expense'
-                      ? 'bg-amber-600 border-amber-500 text-white'
+                      ? 'bg-blue-600 border-blue-500 text-white'
                       : isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'
                   }`}
                 >
@@ -1107,7 +1109,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                 <button
                   type="submit"
                   disabled={billLoading || !(parseFloat(billAmount) > 0)}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/20 disabled:opacity-50 transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all"
                 >
                   {billLoading ? 'Posting...' : billMode === 'expense' ? 'Post Vendor Bill' : 'Record Borrowing'}
                 </button>
@@ -1125,7 +1127,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
           <div className={`w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden ${isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-900'}`}>
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-600/20 text-rose-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
                   <ArrowUpRight size={20} />
                 </div>
                 <div>
@@ -1263,7 +1265,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                 <button
                   type="submit"
                   disabled={payLoading || !paymentAmount}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20 disabled:opacity-50 transition-all flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all flex items-center gap-2"
                 >
                   {payLoading ? 'Posting Payment...' : 'Confirm Settlement'}
                 </button>
@@ -1281,7 +1283,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
           <div className={`w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden ${isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-900'}`}>
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-600/20 text-rose-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center">
                   <Plus size={20} />
                 </div>
                 <div>
@@ -1378,7 +1380,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                 <button
                   type="submit"
                   disabled={newVendorLoading || !newVendorName.trim()}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20 disabled:opacity-50 transition-all"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-all"
                 >
                   {newVendorLoading ? 'Registering...' : 'Add Vendor'}
                 </button>
@@ -1445,7 +1447,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                     setStatementAccount(null);
                     openPayModal(statementAccount._id);
                   }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-rose-600 hover:bg-rose-500 text-white flex items-center gap-1.5 transition-all shadow-md shadow-rose-600/20"
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 transition-all"
                 >
                   <ArrowUpRight size={12} />
                   Settle Balance

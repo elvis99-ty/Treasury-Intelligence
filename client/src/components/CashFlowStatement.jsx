@@ -340,7 +340,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
           <button
             onClick={exportExcel}
             disabled={!report}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-emerald-600/20 disabled:opacity-40 transition-all"
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold uppercase tracking-wider disabled:opacity-40 transition-all ${ui.btnSecondary}`}
           >
             <FileSpreadsheet size={14} />
             <span>Excel</span>
@@ -374,10 +374,10 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
           {/* 4 KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">Operating Cash</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Operating Cash</p>
               <p
-                className={`text-xl font-black font-mono mt-1 ${
-                  report.reconciliation.netOperating >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                className={`text-xl font-bold font-mono mt-1 ${
+                  report.reconciliation.netOperating >= 0 ? 'text-emerald-500' : 'text-rose-500'
                 }`}
               >
                 {formatNaira(report.reconciliation.netOperating, balancesHidden, true)}
@@ -386,10 +386,10 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">Investing Cash</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Investing Cash</p>
               <p
-                className={`text-xl font-black font-mono mt-1 ${
-                  report.reconciliation.netInvesting >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                className={`text-xl font-bold font-mono mt-1 ${
+                  report.reconciliation.netInvesting >= 0 ? 'text-emerald-500' : 'text-rose-500'
                 }`}
               >
                 {formatNaira(report.reconciliation.netInvesting, balancesHidden, true)}
@@ -398,10 +398,10 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">Financing Cash</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Financing Cash</p>
               <p
-                className={`text-xl font-black font-mono mt-1 ${
-                  report.reconciliation.netFinancing >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                className={`text-xl font-bold font-mono mt-1 ${
+                  report.reconciliation.netFinancing >= 0 ? 'text-emerald-500' : 'text-rose-500'
                 }`}
               >
                 {formatNaira(report.reconciliation.netFinancing, balancesHidden, true)}
@@ -410,8 +410,8 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
             </div>
 
             <div className={`p-5 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Closing Bank Cash</p>
-              <p className={`text-xl font-black font-mono mt-1 ${ui.title}`}>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Closing Bank Cash</p>
+              <p className={`text-xl font-bold font-mono mt-1 ${ui.title}`}>
                 {formatNaira(report.reconciliation.closingCash, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>
@@ -428,7 +428,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
               'Operating Activities',
               'Cash received from income & customers; cash paid for expenses & trade vendors',
               TrendingUp,
-              'bg-blue-500/15 text-blue-400',
+              isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600',
               report.sections.operating
             )}
 
@@ -438,7 +438,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
               'Investing Activities',
               'Cash invested in or returned from investments and fixed assets (13xxxx)',
               Briefcase,
-              'bg-indigo-500/15 text-indigo-400',
+              isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600',
               report.sections.investing
             )}
 
@@ -448,7 +448,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
               'Financing Activities',
               'Personal loans borrowed, loan repayments (23xxxx), and owner equity injections',
               Landmark,
-              'bg-amber-500/15 text-amber-400',
+              isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600',
               report.sections.financing
             )}
           </div>

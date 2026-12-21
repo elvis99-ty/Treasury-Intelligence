@@ -121,11 +121,11 @@ const ACCOUNT_ROLES = [
 const CATEGORIES = ['All', 'Asset', 'Liability', 'Equity', 'Revenue', 'Expense'];
 
 const CATEGORY_BADGE = {
-  Asset: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  Liability: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-  Equity: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
-  Revenue: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  Expense: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  Asset: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+  Liability: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+  Equity: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+  Revenue: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+  Expense: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
 };
 
 const MONTHS = [
@@ -773,7 +773,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                                 />
                                 <button
                                   onClick={() => handleSaveRename(acc)}
-                                  className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
+                                  className="p-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-500"
                                   title="Save new name"
                                 >
                                   <Check size={13} />
@@ -811,16 +811,16 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
 
                           <td className="px-4 py-3 text-center whitespace-nowrap">
                             {acc.isSystemAccount ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/10 text-slate-400 border border-slate-500/20">
                                 <Lock size={9} />
                                 System
                               </span>
                             ) : isArchived ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-400 border border-slate-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/10 text-slate-500 border border-slate-500/20">
                                 Archived
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                                 Active
                               </span>
                             )}
@@ -993,7 +993,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
 
               <button
                 type="submit"
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-blue-600/20 transition-all"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider transition-all"
               >
                 <Save size={14} />
                 <span>Save Settings</span>
@@ -1171,7 +1171,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                     !newAccName.trim() ||
                     (selectedRole.requirePositiveBalance && !(parseFloat(newAccBalance) > 0))
                   }
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-blue-600/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                 >
                   Create Account
                 </button>

@@ -147,25 +147,37 @@ const VoucherDetailModal = ({
           }`}
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
-              <FileText size={20} />
+            <div
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-800 text-slate-300'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              <FileText size={18} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-black uppercase tracking-widest text-blue-500">
+                <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${subText}`}>
                   {voucher?.batchId || voucher?.voucherNumber || 'Voucher'}
                 </span>
                 {voucher?.journalType && (
-                  <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 text-[10px] font-mono font-bold">
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                      isDarkMode
+                        ? 'bg-slate-900 border-slate-800 text-slate-300'
+                        : 'bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
                     {voucher.journalType}
                   </span>
                 )}
                 {voucher?.status && (
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
                       voucher.status === 'Posted'
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : 'bg-amber-500/15 text-amber-400'
+                        ? 'bg-emerald-500/10 text-emerald-500'
+                        : 'bg-amber-500/10 text-amber-500'
                     }`}
                   >
                     {voucher.status === 'Posted' ? <CheckCircle2 size={10} /> : <Clock size={10} />}
@@ -173,7 +185,7 @@ const VoucherDetailModal = ({
                   </span>
                 )}
               </div>
-              <h3 className="text-base font-black tracking-tight mt-0.5 truncate">
+              <h3 className="text-base font-bold tracking-tight mt-0.5 truncate">
                 {voucher?.description || 'Journal Voucher Detail'}
               </h3>
             </div>
@@ -241,16 +253,16 @@ const VoucherDetailModal = ({
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className={`border-b ${borderCol} ${isDarkMode ? 'bg-slate-900/70' : 'bg-slate-50'}`}>
-                        <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                        <th className={`px-4 py-3 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                           Account
                         </th>
-                        <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-blue-500">
+                        <th className={`px-4 py-3 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                           Narration
                         </th>
-                        <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">
+                        <th className={`px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-right ${subText}`}>
                           Debit
                         </th>
-                        <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-blue-500 text-right">
+                        <th className={`px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-right ${subText}`}>
                           Credit
                         </th>
                       </tr>
@@ -265,12 +277,12 @@ const VoucherDetailModal = ({
                         >
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] font-bold text-blue-400">
+                              <span className={`font-mono text-[11px] font-semibold ${subText}`}>
                                 {row.accountCode}
                               </span>
-                              <span className="text-xs font-bold">{row.accountName}</span>
+                              <span className="text-xs font-semibold">{row.accountName}</span>
                               {row.isOffset && (
-                                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400">
+                                <span className={`text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'}`}>
                                   Offset
                                 </span>
                               )}
@@ -278,24 +290,24 @@ const VoucherDetailModal = ({
                             <p className={`text-[10px] ${subText}`}>{row.category}</p>
                           </td>
                           <td className={`px-4 py-3 text-xs ${subText}`}>{row.description}</td>
-                          <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-400">
+                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold">
                             {row.debit > 0 ? formatMoney(row.debit, balancesHidden) : '—'}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs font-bold text-rose-400">
+                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold">
                             {row.credit > 0 ? formatMoney(row.credit, balancesHidden) : '—'}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr className={`border-t-2 ${borderCol} ${isDarkMode ? 'bg-slate-900/80' : 'bg-slate-50'}`}>
-                        <td colSpan={2} className="px-4 py-3 text-[11px] font-black uppercase tracking-widest">
+                      <tr className={`border-t ${borderCol} ${isDarkMode ? 'bg-slate-900/80' : 'bg-slate-50'}`}>
+                        <td colSpan={2} className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
                           Voucher Totals
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-black text-emerald-400">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-bold">
                           {formatMoney(totalDebit, balancesHidden)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-black text-rose-400">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-bold">
                           {formatMoney(totalCredit, balancesHidden)}
                         </td>
                       </tr>

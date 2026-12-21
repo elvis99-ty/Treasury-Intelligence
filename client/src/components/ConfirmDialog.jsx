@@ -10,27 +10,27 @@ import {
 const VARIANTS = {
   danger: {
     icon: ShieldAlert,
-    iconWrap: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-    btn: 'bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20',
-    callout: 'bg-rose-500/10 border-rose-500/25 text-rose-300',
+    iconWrap: 'bg-rose-500/10 text-rose-500 border-rose-500/20',
+    btn: 'bg-rose-600 hover:bg-rose-500 text-white',
+    callout: 'bg-slate-900 border-slate-800 text-slate-300',
   },
   warning: {
     icon: AlertTriangle,
-    iconWrap: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-    btn: 'bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/20',
-    callout: 'bg-amber-500/10 border-amber-500/25 text-amber-300',
+    iconWrap: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+    btn: 'bg-blue-600 hover:bg-blue-500 text-white',
+    callout: 'bg-slate-900 border-slate-800 text-slate-300',
   },
   info: {
     icon: Info,
-    iconWrap: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-    btn: 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20',
-    callout: 'bg-blue-500/10 border-blue-500/25 text-blue-300',
+    iconWrap: 'bg-slate-800 text-slate-300 border-slate-700',
+    btn: 'bg-blue-600 hover:bg-blue-500 text-white',
+    callout: 'bg-slate-900 border-slate-800 text-slate-300',
   },
   success: {
     icon: CheckCircle2,
-    iconWrap: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-    btn: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20',
-    callout: 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300',
+    iconWrap: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
+    btn: 'bg-blue-600 hover:bg-blue-500 text-white',
+    callout: 'bg-slate-900 border-slate-800 text-slate-300',
   },
 };
 
@@ -93,7 +93,7 @@ const ConfirmDialog = ({
               <Icon size={20} />
             </div>
             <div>
-              <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-blue-500">
+              <p className="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-500">
                 Treasury Intelligence
               </p>
               <h3 className="text-base font-black tracking-tight mt-0.5">{title}</h3>

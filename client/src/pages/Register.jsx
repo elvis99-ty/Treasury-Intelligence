@@ -144,7 +144,7 @@ const Register = () => {
     try {
       await API.post(`/auth/forgot-password`, { email: formData.email });
       setStep('reset'); // Move to the combined OTP/New Password screen
-      setMessage("Reset code sent to your terminal.");
+      setMessage("Verification code sent to your email address.");
     } catch (err) {
       setMessage(err.response?.data?.message || "User node not found.");
     } finally {
@@ -208,8 +208,9 @@ const Register = () => {
       <div className="w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-[2rem] overflow-hidden flex shadow-2xl min-h-[520px]">
         
         {/* LEFT SIDE PANEL */}
-        <div className={`hidden md:flex md:w-5/12 p-8 flex-col justify-between transition-all duration-700 
-          ${(step === 'otp' || step === 'reset') ? 'bg-emerald-600' : isLogin ? 'bg-slate-800' : 'bg-blue-600'}`}>
+        <div className={`hidden md:flex md:w-5/12 p-8 flex-col justify-between transition-all duration-500 border-r border-slate-800 ${
+          isLogin ? 'bg-slate-950' : 'bg-blue-600'
+        }`}>
           <div className="space-y-4">
             <div className="flex items-center gap-3">
                <Logo size="md" variant="icon" />
@@ -321,8 +322,8 @@ const Register = () => {
                     <ValidationItem label="Security Rules Met" isValid={validations.length && validations.specialChar && validations.uppercase} />
                   </div>
                   
-                  <button disabled={loading} className="w-full bg-emerald-500 text-white font-black py-3.5 rounded-full uppercase text-[11px] tracking-[0.15em] flex items-center justify-center mt-4 shadow-lg shadow-emerald-500/20">
-                    {loading ? <Loader2 className="animate-spin" size={18} /> : "UPDATE NODE"}
+                  <button disabled={loading} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 rounded-full uppercase text-[11px] tracking-[0.15em] flex items-center justify-center mt-4 transition-all">
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : "UPDATE PASSWORD"}
                   </button>
                 </form>
               </div>
@@ -331,20 +332,20 @@ const Register = () => {
             {/* 4. REGISTER OTP VERIFICATION */}
             {step === 'otp' && (
               <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-                <h2 className="text-xl font-bold mb-1 tracking-tight">Verify Node</h2>
-                <p className="text-slate-500 text-[11px] mb-8 font-medium uppercase tracking-wider italic">6-Digit Code Required</p>
+                <h2 className="text-xl font-bold mb-1 tracking-tight">Verify Account</h2>
+                <p className="text-slate-500 text-[11px] mb-8 font-medium uppercase tracking-wider">6-Digit Code Required</p>
                 <div className="flex justify-between gap-2 mb-8">
                   {otp.map((data, index) => (
-                    <input key={index} type="text" maxLength="1" ref={el => otpRefs.current[index] = el} value={data} onChange={e => handleOtpChange(e.target.value, index)} className="w-10 h-12 bg-slate-950 border border-slate-800 text-center text-lg font-bold rounded-lg focus:border-emerald-500 outline-none text-white" />
+                    <input key={index} type="text" maxLength="1" ref={el => otpRefs.current[index] = el} value={data} onChange={e => handleOtpChange(e.target.value, index)} className="w-10 h-12 bg-slate-950 border border-slate-800 text-center text-lg font-bold rounded-lg focus:border-blue-500 outline-none text-white" />
                   ))}
                 </div>
-                <button onClick={verifyOtp} disabled={loading} className="w-full bg-emerald-500 text-white font-black py-3.5 rounded-full text-[11px] tracking-[0.15em] uppercase shadow-lg flex items-center justify-center">
+                <button onClick={verifyOtp} disabled={loading} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 rounded-full text-[11px] tracking-[0.15em] uppercase flex items-center justify-center transition-all">
                   {loading ? <Loader2 className="animate-spin" size={18} /> : "VERIFY & ACTIVATE"}
                 </button>
               </div>
             )}
 
-            {message && <div className="mt-4 p-2 rounded-lg bg-blue-500/5 border border-blue-500/10 text-blue-400 text-[10px] text-center font-medium uppercase tracking-widest">{message}</div>}
+            {message && <div className="mt-4 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-[11px] text-center font-medium">{message}</div>}
           </div>
         </div>
       </div>
@@ -354,8 +355,8 @@ const Register = () => {
 
 const ValidationItem = ({ label, isValid }) => (
   <div className="flex items-center gap-2">
-    <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isValid ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'bg-slate-700'}`}></div>
-    <span className={`text-[10px] tracking-tight transition-colors duration-300 ${isValid ? 'text-emerald-400 font-medium' : 'text-slate-600'}`}>{label}</span>
+    <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${isValid ? 'bg-emerald-500' : 'bg-slate-700'}`}></div>
+    <span className={`text-[10px] tracking-tight transition-colors duration-300 ${isValid ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>{label}</span>
   </div>
 );
 
