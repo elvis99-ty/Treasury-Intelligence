@@ -91,18 +91,26 @@ const ProfitLossReport = ({ isDarkMode = true, balancesHidden = false }) => {
     setScope(nextScope);
   };
 
-  const handleMonthChange = (val) => {
+  const handleMonthChange = (val, forceScope = null) => {
     const num = Number(val);
+    const scopeChanging = Boolean(forceScope && forceScope !== scope);
+    if (num === selectedMonth && !scopeChanging) {
+      return;
+    }
     const monthName = MONTHS.find((m) => m.value === num)?.label || num;
     setActionLoading({
       message: `Loading Statement for ${monthName} ${selectedYear}...`,
       submessage: 'Re-aggregating posted general ledger vouchers...',
     });
+    if (scopeChanging) {
+      setScope(forceScope);
+    }
     setSelectedMonth(num);
   };
 
   const handleYearChange = (val) => {
     const num = Number(val);
+    if (num === selectedYear) return;
     setActionLoading({
       message: `Loading Financial Statement for FY ${num}...`,
       submessage: 'Querying annual ledger movements and 12-month trend...',
@@ -462,10 +470,10 @@ const ProfitLossReport = ({ isDarkMode = true, balancesHidden = false }) => {
               </div>
             </div>
 
-            <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end h-36 pt-2">
+            <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end pt-2">
               {trend.map((m) => {
-                const revH = m.revenue > 0 ? Math.max(6, Math.round((m.revenue / maxTrendVal) * 100)) : 2;
-                const expH = m.expense > 0 ? Math.max(6, Math.round((m.expense / maxTrendVal) * 100)) : 2;
+                const revH = m.revenue > 0 ? Math.max(8, Math.round((m.revenue / maxTrendVal) * 100)) : 3;
+                const expH = m.expense > 0 ? Math.max(8, Math.round((m.expense / maxTrendVal) * 100)) : 3;
                 const isSelected =
                   scope === 'monthly' ? m.month === selectedMonth : m.month <= selectedMonth;
 
@@ -473,16 +481,13 @@ const ProfitLossReport = ({ isDarkMode = true, balancesHidden = false }) => {
                   <button
                     key={m.month}
                     type="button"
-                    onClick={() => {
-                      if (scope === 'ytd') setScope('monthly');
-                      handleMonthChange(m.month);
-                    }}
+                    onClick={() => handleMonthChange(m.month, 'monthly')}
                     title={
                       balancesHidden
                         ? `${m.label} ${selectedYear}`
                         : `${m.label} ${selectedYear}\nRevenue: ${formatNaira(m.revenue)}\nExpenses: ${formatNaira(m.expense)}\nNet: ${formatNaira(m.net, false, true)}`
                     }
-                    className={`flex flex-col items-center justify-end h-full rounded-xl p-1.5 transition-all border ${
+                    className={`flex flex-col items-center justify-end rounded-xl p-2 transition-all border ${
                       isSelected
                         ? isDarkMode
                           ? 'bg-slate-800/70 border-slate-700'
@@ -490,7 +495,7 @@ const ProfitLossReport = ({ isDarkMode = true, balancesHidden = false }) => {
                         : 'border-transparent hover:bg-slate-800/30'
                     }`}
                   >
-                    <div className="flex items-end justify-center gap-1 w-full flex-1 pb-1.5">
+                    <div className="flex items-end justify-center gap-1 w-full h-24 pb-1.5">
                       <div
                         style={{ height: `${revH}%` }}
                         className={`w-2.5 rounded-t transition-all ${
