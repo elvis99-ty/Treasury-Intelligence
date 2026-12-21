@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import API from '../api/axios';
 import { 
   LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown,
-  Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff 
+  Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff,
+  X, FileText, Layers, AlertTriangle, ShieldAlert, Info, CheckCircle2, RefreshCw
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
 import ProfitLossReport from '../components/ProfitLossReport';
@@ -15,6 +16,7 @@ import VendorsManagement from '../components/VendorsManagement';
 import FiscalPeriods from '../components/FiscalPeriods';
 import SettingsAndCOA from '../components/SettingsAndCOA';
 import SuperAdminConsole from '../components/SuperAdminConsole';
+import VoucherDetailModal from '../components/VoucherDetailModal';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -29,6 +31,23 @@ const Dashboard = () => {
   const [overviewData, setOverviewData] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // Global Ledger Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState({ accounts: [], vouchers: [] });
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchContainerRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  // Live Header Alerts state
+  const [alerts, setAlerts] = useState([]);
+  const [alertsLoading, setAlertsLoading] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const alertsContainerRef = useRef(null);
+
+  // Clickable Voucher Detail Modal state (used by Overview Recent Transactions & Global Search)
+  const [selectedVoucherId, setSelectedVoucherId] = useState(null);
 
   useEffect(() => {
     const syncDashboardData = async () => {
@@ -86,6 +105,102 @@ const Dashboard = () => {
       fetchOverview();
     }
   }, [activeTab]);
+
+  // Fetch Live Header Alerts (runs after login & whenever switching tabs so counts stay fresh)
+  const fetchAlerts = useCallback(async () => {
+    if (!user) return;
+    setAlertsLoading(true);
+    try {
+      const { data } = await API.get('/reports/alerts');
+      setAlerts(data?.alerts || []);
+    } catch (err) {
+      console.error('Alerts fetch failed:', err);
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      fetchAlerts();
+    }
+  }, [user, activeTab, fetchAlerts]);
+
+  // Debounced Global Ledger Search
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchResults({ accounts: [], vouchers: [] });
+      setSearchLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await API.get('/reports/global-search', { params: { q: trimmed } });
+        if (!cancelled) {
+          setSearchResults({
+            accounts: data?.accounts || [],
+            vouchers: data?.vouchers || [],
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Global search failed:', err);
+          setSearchResults({ accounts: [], vouchers: [] });
+        }
+      } finally {
+        if (!cancelled) setSearchLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  // Keyboard shortcut (Ctrl+K / Cmd+K) + outside click close for Search & Alerts
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setAlertsOpen(false);
+      }
+    };
+
+    const handleClickOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+      if (alertsContainerRef.current && !alertsContainerRef.current.contains(e.target)) {
+        setAlertsOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  const navigateToTab = (tabId) => {
+    if (['CashBank', 'Customers', 'Vendors', 'Fiscal', 'Journal', 'TrialBalance'].includes(tabId)) {
+      setIsTreasuryOpen(true);
+    }
+    if (['Analytics', 'BalanceSheet', 'CashFlow'].includes(tabId)) {
+      setIsReportsOpen(true);
+    }
+    setActiveTab(tabId);
+  };
 
   const handleLogout = () => {
     setIsLoggingOut(true);
@@ -256,14 +371,145 @@ const Dashboard = () => {
 
       {/* MAIN CONTENT (Scrolls independently inside viewport) */}
       <main className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
-        <header className={`h-20 border-b ${theme.header} flex items-center justify-between px-8 backdrop-blur-md sticky top-0 z-10 shrink-0 transition-colors duration-300`}>
-          <div className="relative w-96">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+        <header className={`h-20 border-b ${theme.header} flex items-center justify-between px-8 backdrop-blur-md sticky top-0 z-30 shrink-0 transition-colors duration-300`}>
+          {/* GLOBAL LEDGER SEARCH */}
+          <div ref={searchContainerRef} className="relative w-full max-w-md">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
             <input 
+              ref={searchInputRef}
               type="text" 
-              placeholder="Search Ledger..." 
-              className={`w-full ${theme.input} rounded-full py-2 pl-10 pr-4 text-xs outline-none transition-all`}
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              placeholder="Search accounts, vouchers, vendors..." 
+              className={`w-full ${theme.input} border rounded-full py-2 pl-10 pr-20 text-xs outline-none focus:border-blue-500 transition-all`}
             />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchResults({ accounts: [], vouchers: [] });
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-0.5"
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            ) : (
+              <span className={`hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${isDarkMode ? 'border-slate-700 bg-slate-900 text-slate-500' : 'border-slate-300 bg-white text-slate-400'}`}>
+                Ctrl K
+              </span>
+            )}
+
+            {/* SEARCH RESULTS DROPDOWN */}
+            {searchOpen && searchQuery.trim().length >= 2 && (
+              <div
+                className={`absolute left-0 right-0 mt-2 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
+                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+                }`}
+              >
+                {searchLoading ? (
+                  <div className="px-5 py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                    <RefreshCw size={14} className="animate-spin text-blue-500" />
+                    Searching live ledger...
+                  </div>
+                ) : searchResults.accounts.length === 0 && searchResults.vouchers.length === 0 ? (
+                  <div className="px-5 py-6 text-center text-xs text-slate-400">
+                    No accounts or journal vouchers matched <strong className={isDarkMode ? 'text-slate-200' : 'text-slate-800'}>"{searchQuery.trim()}"</strong>.
+                  </div>
+                ) : (
+                  <div className="max-h-[70vh] overflow-y-auto divide-y divide-slate-800/40">
+                    {/* Matched Accounts */}
+                    {searchResults.accounts.length > 0 && (
+                      <div className="p-2">
+                        <p className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-blue-500 flex items-center gap-1.5">
+                          <Layers size={11} /> Chart of Accounts ({searchResults.accounts.length})
+                        </p>
+                        {searchResults.accounts.map((acc) => (
+                          <button
+                            key={acc._id}
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false);
+                              navigateToTab(acc.targetTab);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors ${
+                              isDarkMode ? 'hover:bg-slate-900' : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[11px] font-bold text-blue-400">
+                                  {acc.accountCode}
+                                </span>
+                                <span className="text-xs font-bold truncate">{acc.accountName}</span>
+                              </div>
+                              <p className="text-[10px] text-slate-500">{acc.category}</p>
+                            </div>
+                            <span className="font-mono text-xs font-bold shrink-0">
+                              {balancesHidden ? '₦ ••••••' : `₦${Number(acc.balance || 0).toLocaleString()}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Matched Vouchers */}
+                    {searchResults.vouchers.length > 0 && (
+                      <div className="p-2">
+                        <p className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
+                          <FileText size={11} /> Journal Vouchers ({searchResults.vouchers.length})
+                        </p>
+                        {searchResults.vouchers.map((v) => (
+                          <button
+                            key={v._id}
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false);
+                              setSelectedVoucherId(v._id);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors ${
+                              isDarkMode ? 'hover:bg-slate-900' : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[11px] font-bold text-blue-400">
+                                  {v.voucherNumber}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                    v.status === 'Posted'
+                                      ? 'bg-emerald-500/15 text-emerald-400'
+                                      : 'bg-amber-500/15 text-amber-400'
+                                  }`}
+                                >
+                                  {v.status}
+                                </span>
+                              </div>
+                              <p className="text-xs font-medium truncate mt-0.5">{v.description}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="font-mono text-xs font-bold">
+                                {balancesHidden ? '₦ ••••••' : `₦${Number(v.totalDebit || 0).toLocaleString()}`}
+                              </p>
+                              <p className="text-[10px] text-slate-500">
+                                {new Date(v.entryDate).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-4">
@@ -278,14 +524,129 @@ const Dashboard = () => {
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
               className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-yellow-500 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+              title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             >
               {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
-            <button className="text-slate-500 hover:text-blue-500 transition-colors relative">
-              <Bell size={20} />
-              <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-600 rounded-full"></span>
-            </button>
+            {/* LIVE HEADER ALERTS BELL */}
+            <div ref={alertsContainerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !alertsOpen;
+                  setAlertsOpen(next);
+                  if (next) fetchAlerts();
+                }}
+                className={`p-2 rounded-lg border transition-all relative ${
+                  alertsOpen
+                    ? 'border-blue-500/50 bg-blue-500/10 text-blue-400'
+                    : isDarkMode
+                    ? 'border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-blue-400'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                }`}
+                title="Live Treasury Alerts"
+              >
+                <Bell size={18} />
+                {alerts.length > 0 && (
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center text-white shadow ${
+                      alerts.some((a) => a.severity === 'danger')
+                        ? 'bg-rose-600'
+                        : alerts.some((a) => a.severity === 'warning')
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-blue-600'
+                    }`}
+                  >
+                    {alerts.length}
+                  </span>
+                )}
+              </button>
+
+              {alertsOpen && (
+                <div
+                  className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
+                    isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+                  }`}
+                >
+                  <div className={`px-4 py-3 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
+                    <div>
+                      <p className="text-xs font-black uppercase tracking-wider">Treasury Alerts</p>
+                      <p className="text-[10px] text-slate-500">Live ledger &amp; fiscal notifications</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={fetchAlerts}
+                      disabled={alertsLoading}
+                      className={`p-1.5 rounded-lg transition-colors ${isDarkMode ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-200 text-slate-500'}`}
+                      title="Refresh alerts"
+                    >
+                      <RefreshCw size={13} className={alertsLoading ? 'animate-spin text-blue-500' : ''} />
+                    </button>
+                  </div>
+
+                  <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/40">
+                    {alertsLoading && alerts.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-400">Checking ledger health...</div>
+                    ) : alerts.length === 0 ? (
+                      <div className="p-6 text-center space-y-2">
+                        <CheckCircle2 size={26} className="mx-auto text-emerald-400" />
+                        <p className="text-xs font-bold">All Clear!</p>
+                        <p className="text-[11px] text-slate-500">
+                          No unposted drafts, locked periods, or outstanding warnings right now.
+                        </p>
+                      </div>
+                    ) : (
+                      alerts.map((alert) => {
+                        const sevStyle =
+                          alert.severity === 'danger'
+                            ? { icon: ShieldAlert, wrap: 'bg-rose-500/15 text-rose-400' }
+                            : alert.severity === 'warning'
+                            ? { icon: AlertTriangle, wrap: 'bg-amber-500/15 text-amber-400' }
+                            : { icon: Info, wrap: 'bg-blue-500/15 text-blue-400' };
+                        const SevIcon = sevStyle.icon;
+
+                        return (
+                          <div
+                            key={alert.id}
+                            className={`p-4 flex items-start gap-3 transition-colors ${
+                              isDarkMode ? 'hover:bg-slate-900/60' : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${sevStyle.wrap}`}>
+                              <SevIcon size={15} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-bold leading-snug">{alert.title}</p>
+                              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                                {alert.message}
+                                {typeof alert.amount === 'number' && (
+                                  <span className={`font-mono font-bold ml-1 ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                                    {balancesHidden ? '₦ ••••••' : `₦${alert.amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                  </span>
+                                )}
+                              </p>
+                              {alert.targetTab && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAlertsOpen(false);
+                                    navigateToTab(alert.targetTab);
+                                  }}
+                                  className="mt-2 text-[10px] font-black uppercase tracking-wider text-blue-500 hover:text-blue-400 transition-colors"
+                                >
+                                  {alert.actionLabel || 'Review'} →
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <div className={`flex items-center gap-3 pl-6 border-l ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
               <div className="text-right">
                 <p className={`text-xs font-bold uppercase tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
@@ -410,8 +771,11 @@ const Dashboard = () => {
               {overviewData && overviewData.recentTransactions?.length > 0 && (
                 <div>
                   <div className="flex justify-between items-center mb-4">
-                    <h3 className={`text-sm font-black uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : ''}`}>Recent Transactions</h3>
-                    <button onClick={() => setActiveTab('Journal')} className="text-blue-500 text-xs font-bold hover:underline">
+                    <div>
+                      <h3 className={`text-sm font-black uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : ''}`}>Recent Transactions</h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Click any row to inspect its full double-entry voucher</p>
+                    </div>
+                    <button onClick={() => navigateToTab('Journal')} className="text-blue-500 text-xs font-bold hover:underline">
                       View All Vouchers →
                     </button>
                   </div>
@@ -429,11 +793,12 @@ const Dashboard = () => {
                       <tbody>
                         {overviewData.recentTransactions.map((tx, i) => (
                           <tr
-                            key={i}
-                            onClick={() => setActiveTab('Journal')}
-                            className={`border-b last:border-0 cursor-pointer transition-colors ${isDarkMode ? 'border-slate-800/50 hover:bg-white/5' : 'border-slate-50 hover:bg-blue-50/50'}`}
+                            key={tx._id || i}
+                            onClick={() => (tx._id ? setSelectedVoucherId(tx._id) : navigateToTab('Journal'))}
+                            title="Click to inspect full double-entry voucher"
+                            className={`border-b last:border-0 cursor-pointer transition-colors group ${isDarkMode ? 'border-slate-800/50 hover:bg-blue-500/5' : 'border-slate-50 hover:bg-blue-50/70'}`}
                           >
-                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-bold">{tx.voucherNumber}</td>
+                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-bold group-hover:underline">{tx.voucherNumber}</td>
                             <td className="px-6 py-4 text-xs font-medium">{tx.description}</td>
                             <td className="px-6 py-4">
                               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400">
@@ -544,6 +909,15 @@ const Dashboard = () => {
           )}
         </div>
       </main>
+
+      {/* VOUCHER DETAIL MODAL (Overview Recent Transactions & Global Search) */}
+      <VoucherDetailModal
+        voucherId={selectedVoucherId}
+        isDarkMode={isDarkMode}
+        balancesHidden={balancesHidden}
+        onClose={() => setSelectedVoucherId(null)}
+        onOpenJournal={() => navigateToTab('Journal')}
+      />
     </div>
   );
 };

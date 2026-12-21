@@ -1,5 +1,6 @@
 import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
+import FiscalYear from '../models/FiscalYear.js';
 
 // 1. MONTHLY PROFIT & LOSS (INCOME STATEMENT)
 export const getProfitAndLoss = async (req, res) => {
@@ -645,6 +646,7 @@ export const getOverviewData = async (req, res) => {
       } : null;
 
       return {
+        _id: e._id,
         voucherNumber: e.batchId || e.voucherNumber,
         journalType: e.journalType,
         description: e.description,
@@ -1032,5 +1034,218 @@ export const getCashFlowStatement = async (req, res) => {
   } catch (error) {
     console.error("Cash Flow Error:", error.message);
     res.status(500).json({ message: "Failed to compile Cash Flow Statement." });
+  }
+};
+
+// 8. GLOBAL LEDGER SEARCH (Accounts + Vouchers across the authenticated user's ledger)
+const escapeRegex = (str = '') => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const globalLedgerSearch = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const rawQuery = String(req.query.q || '').trim();
+
+    if (rawQuery.length < 2) {
+      return res.status(200).json({ query: rawQuery, accounts: [], vouchers: [] });
+    }
+
+    const regex = new RegExp(escapeRegex(rawQuery), 'i');
+
+    const [matchedAccounts, matchedVouchers] = await Promise.all([
+      Account.find({
+        user: userId,
+        $or: [
+          { accountCode: regex },
+          { accountName: regex },
+          { category: regex },
+        ],
+      })
+        .sort({ accountCode: 1 })
+        .limit(8)
+        .select('accountCode accountName category balance isActive')
+        .lean(),
+      JournalEntry.find({
+        user: userId,
+        $or: [
+          { voucherNumber: regex },
+          { batchId: regex },
+          { description: regex },
+          { journalType: regex },
+          { 'lines.description': regex },
+          { 'lines.accountName': regex },
+          { 'lines.accountCode': regex },
+          { 'lines.offsetAccountName': regex },
+          { 'lines.offsetAccountCode': regex },
+        ],
+      })
+        .sort({ entryDate: -1, createdAt: -1 })
+        .limit(8)
+        .select('voucherNumber batchId journalType description status entryDate postedAt totalDebit')
+        .lean(),
+    ]);
+
+    const resolveAccountTab = (code, category) => {
+      const c = String(code || '');
+      if (c.startsWith('14') || c.startsWith('10') || c.startsWith('11')) return 'CashBank';
+      if (c.startsWith('17')) return 'Customers';
+      if (c.startsWith('21')) return 'Vendors';
+      if (category === 'Revenue' || category === 'Expense' || c.startsWith('4') || c.startsWith('5')) return 'Analytics';
+      return 'TrialBalance';
+    };
+
+    const accounts = matchedAccounts.map((a) => ({
+      _id: a._id,
+      accountCode: a.accountCode,
+      accountName: a.accountName,
+      category: a.category,
+      balance: Number(a.balance) || 0,
+      isActive: a.isActive !== false,
+      targetTab: resolveAccountTab(a.accountCode, a.category),
+    }));
+
+    const vouchers = matchedVouchers.map((v) => ({
+      _id: v._id,
+      voucherNumber: v.batchId || v.voucherNumber,
+      journalType: v.journalType,
+      description: v.description || 'Journal Voucher',
+      status: v.status,
+      entryDate: v.entryDate,
+      totalDebit: Number(v.totalDebit) || 0,
+    }));
+
+    res.status(200).json({
+      query: rawQuery,
+      accounts,
+      vouchers,
+    });
+  } catch (error) {
+    console.error("Global Search Error:", error.message);
+    res.status(500).json({ message: "Global ledger search failed." });
+  }
+};
+
+// 9. LIVE HEADER ACCOUNTING ALERTS
+export const getHeaderAlerts = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+
+    const [draftCount, accounts, fiscalYear] = await Promise.all([
+      JournalEntry.countDocuments({ user: userId, status: 'Draft' }),
+      Account.find({ user: userId, isActive: { $ne: false } })
+        .select('accountCode accountName category balance')
+        .lean(),
+      FiscalYear.findOne({ user: userId, year: currentYear }).lean(),
+    ]);
+
+    const alerts = [];
+
+    // 1. Global System Lock active
+    if (req.user.nodeConfiguration?.systemLock) {
+      alerts.push({
+        id: 'system-lock',
+        severity: 'warning',
+        title: 'Global System Lock Enabled',
+        message: 'All new journal postings are currently paused in COA & Settings.',
+        targetTab: 'Settings',
+        actionLabel: 'Manage Lock',
+      });
+    }
+
+    // 2. Unposted Draft Vouchers
+    if (draftCount > 0) {
+      alerts.push({
+        id: 'draft-vouchers',
+        severity: 'info',
+        title: `${draftCount} Unposted Draft Voucher${draftCount > 1 ? 's' : ''}`,
+        message: 'Draft entries do not affect balances or reports until posted.',
+        targetTab: 'Journal',
+        actionLabel: 'Open Journal',
+      });
+    }
+
+    // 3. Unpaid Vendor Payables (21xxxx)
+    const unpaidVendors = accounts.filter(
+      (a) => String(a.accountCode).startsWith('21') && (Number(a.balance) || 0) >= 0.01
+    );
+    if (unpaidVendors.length > 0) {
+      const totalAP = unpaidVendors.reduce((s, v) => s + (Number(v.balance) || 0), 0);
+      alerts.push({
+        id: 'vendor-payables',
+        severity: 'warning',
+        title: `Outstanding Payables (${unpaidVendors.length} Vendor${unpaidVendors.length > 1 ? 's' : ''})`,
+        message: `You have pending vendor bills/loans totaling`,
+        amount: Math.round(totalAP * 100) / 100,
+        targetTab: 'Vendors',
+        actionLabel: 'View Vendors',
+      });
+    }
+
+    // 4. Uncollected Customer Receivables (17xxxx)
+    const unpaidCustomers = accounts.filter(
+      (a) => String(a.accountCode).startsWith('17') && (Number(a.balance) || 0) >= 0.01
+    );
+    if (unpaidCustomers.length > 0) {
+      const totalAR = unpaidCustomers.reduce((s, c) => s + (Number(c.balance) || 0), 0);
+      alerts.push({
+        id: 'customer-receivables',
+        severity: 'info',
+        title: `Uncollected Receivables (${unpaidCustomers.length} Customer${unpaidCustomers.length > 1 ? 's' : ''})`,
+        message: `Customers currently owe you`,
+        amount: Math.round(totalAR * 100) / 100,
+        targetTab: 'Customers',
+        actionLabel: 'View Customers',
+      });
+    }
+
+    // 5. Current Fiscal Period On Hold / Closed
+    if (fiscalYear) {
+      const activePeriod = (fiscalYear.periods || []).find((p) => p.monthIndex === currentMonth);
+      if (fiscalYear.isYearClosed) {
+        alerts.push({
+          id: 'fiscal-year-closed',
+          severity: 'warning',
+          title: `FY ${currentYear} Is Closed`,
+          message: 'Year-end close has been finalized; postings for this year are locked.',
+          targetTab: 'Fiscal',
+          actionLabel: 'Fiscal Periods',
+        });
+      } else if (activePeriod && activePeriod.status !== 'Open') {
+        alerts.push({
+          id: 'fiscal-period-locked',
+          severity: 'warning',
+          title: `Current Period (${activePeriod.monthName}) Is ${activePeriod.status}`,
+          message: 'Postings for the current month are restricted until reopened.',
+          targetTab: 'Fiscal',
+          actionLabel: 'Fiscal Periods',
+        });
+      }
+    }
+
+    // 6. Depleted Bank Accounts (<= ₦0)
+    const emptyBanks = accounts.filter(
+      (a) => String(a.accountCode).startsWith('14') && (Number(a.balance) || 0) <= 0
+    );
+    if (emptyBanks.length > 0) {
+      alerts.push({
+        id: 'depleted-banks',
+        severity: 'danger',
+        title: `${emptyBanks.length} Bank Account${emptyBanks.length > 1 ? 's' : ''} at ₦0 or Overdrawn`,
+        message: emptyBanks.map((b) => b.accountName).slice(0, 3).join(', '),
+        targetTab: 'CashBank',
+        actionLabel: 'Check Banks',
+      });
+    }
+
+    res.status(200).json({
+      alerts,
+      count: alerts.length,
+      generatedAt: now.toISOString(),
+    });
+  } catch (error) {
+    console.error("Header Alerts Error:", error.message);
+    res.status(500).json({ message: "Failed to load ledger alerts." });
   }
 };

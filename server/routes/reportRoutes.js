@@ -11,6 +11,8 @@ import {
   updateAccount,
   deleteAccount,
   getOverviewData,
+  globalLedgerSearch,
+  getHeaderAlerts,
 } from '../controllers/reportController.js';
 
 const router = express.Router();
@@ -18,6 +20,8 @@ const router = express.Router();
 router.use(protect);
 
 router.get('/overview', getOverviewData);
+router.get('/global-search', globalLedgerSearch);
+router.get('/alerts', getHeaderAlerts);
 router.get('/profit-loss', getProfitAndLoss);
 router.get('/trial-balance', getTrialBalance);
 router.get('/balance-sheet', getBalanceSheet);
