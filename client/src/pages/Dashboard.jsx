@@ -847,7 +847,7 @@ const Dashboard = () => {
           )}
 
           {['CashBank', 'BankReport', 'BankTrans'].includes(activeTab) && (
-            <CashBankManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
+            <CashBankManagement user={user} isDarkMode={isDarkMode} setActiveTab={setActiveTab} balancesHidden={balancesHidden} />
           )}
 
           {activeTab === 'Customers' && (
@@ -870,7 +870,7 @@ const Dashboard = () => {
           {['Fiscal', 'LedgerCal'].includes(activeTab) && (
             <FiscalPeriods isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
           )}
-          {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} />}
+          {activeTab === 'Analytics' && <ProfitLossReport isDarkMode={isDarkMode} balancesHidden={balancesHidden} />}
           {activeTab === 'BalanceSheet' && (
             <BalanceSheet isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
           )}

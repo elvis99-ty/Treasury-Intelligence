@@ -10,7 +10,14 @@ import {
   CreditCard, Wallet, Shield, PieChart, Layers
 } from 'lucide-react';
 
-const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
+const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidden = false }) => {
+  const formatNaira = (val, decimals = 2) => {
+    if (balancesHidden) return '₦ ••••••';
+    return `₦${Number(val || 0).toLocaleString('en-NG', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    })}`;
+  };
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
@@ -385,11 +392,11 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
         {/* Total Liquid Treasury */}
         <div className={`p-5 rounded-2xl border transition-all ${isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest">Total Liquid Cash</span>
-            <Wallet size={16} className="text-blue-500" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">Total Liquid Cash</span>
+            <Wallet size={16} className="text-slate-400" />
           </div>
-          <div className="text-2xl font-black tracking-tight text-emerald-400">
-            ₦{totalLiquid.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <div className="text-2xl font-bold font-mono tracking-tight">
+            {formatNaira(totalLiquid)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
             Aggregated across {bankAccounts.length} active treasury vaults
@@ -406,7 +413,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             {topBank ? topBank.accountName : '—'}
           </div>
           <p className="text-[11px] text-slate-400 font-mono font-semibold mt-1">
-            {topBank ? `₦${(topBank.balance || 0).toLocaleString()} (${totalLiquid > 0 ? (((topBank.balance || 0) / totalLiquid) * 100).toFixed(1) : 0}%)` : '—'}
+            {topBank ? `${formatNaira(topBank.balance, 0)} (${totalLiquid > 0 ? (((topBank.balance || 0) / totalLiquid) * 100).toFixed(1) : 0}%)` : '—'}
           </p>
         </div>
 
@@ -417,7 +424,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             <CreditCard size={16} className="text-slate-400" />
           </div>
           <div className="text-2xl font-bold font-mono tracking-tight">
-            ₦{fintechTotal.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatNaira(fintechTotal)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
             Mobile &amp; neobank liquidity pool
@@ -431,7 +438,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             <Layers size={16} className="text-slate-400" />
           </div>
           <div className="text-2xl font-bold font-mono tracking-tight">
-            ₦{(totalLiquid - fintechTotal).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatNaira(totalLiquid - fintechTotal)}
           </div>
           <p className="text-[10px] text-slate-500 font-medium mt-1">
             {Math.max(0, bankAccounts.length - 2)} Tier-1 &amp; Tier-2 institutions
@@ -461,7 +468,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                 key={b._id}
                 style={{ width: `${Math.max(pct, 1.5)}%` }}
                 className={`h-full ${colorClass} hover:opacity-80 transition-all cursor-pointer`}
-                title={`${b.accountName}: ₦${(b.balance || 0).toLocaleString()} (${pct.toFixed(1)}%)`}
+                title={`${b.accountName}: ${formatNaira(b.balance, 0)} (${pct.toFixed(1)}%)`}
               />
             );
           })}
@@ -585,9 +592,9 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                     </td>
 
                     {/* Balance */}
-                    <td className="py-3.5 px-5 text-right font-mono font-bold text-sm">
-                      <span className={bal > 1000 ? 'text-emerald-400' : (bal > 100 ? 'text-slate-200' : 'text-slate-500')}>
-                        ₦{bal.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <td className="py-3.5 px-5 text-right font-mono font-semibold text-sm">
+                      <span className={bal <= 0 ? 'text-rose-500' : (isDarkMode ? 'text-slate-100' : 'text-slate-900')}>
+                        {formatNaira(bal)}
                       </span>
                     </td>
 
@@ -707,13 +714,13 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   >
                     {bankAccounts.map((b) => (
                       <option key={b._id} value={b._id}>
-                        {b.accountName} (₦{(b.balance || 0).toLocaleString()})
+                        {b.accountName} ({formatNaira(b.balance, 0)})
                       </option>
                     ))}
                   </select>
                   {selectedSource && (
                     <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                      Current: ₦{(selectedSource.balance || 0).toLocaleString()}
+                      Current: {formatNaira(selectedSource.balance, 0)}
                     </p>
                   )}
                 </div>
@@ -732,13 +739,13 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   >
                     {bankAccounts.map((b) => (
                       <option key={b._id} value={b._id} disabled={b._id === sourceAccountId}>
-                        {b.accountName} (₦{(b.balance || 0).toLocaleString()})
+                        {b.accountName} ({formatNaira(b.balance, 0)})
                       </option>
                     ))}
                   </select>
                   {selectedDest && (
                     <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                      Current: ₦{(selectedDest.balance || 0).toLocaleString()}
+                      Current: {formatNaira(selectedDest.balance, 0)}
                     </p>
                   )}
                 </div>
@@ -848,16 +855,16 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   <div className="flex items-center justify-between text-xs font-mono">
                     <div>
                       <span className="font-bold">{selectedSource.accountName}:</span>{' '}
-                      ₦{(selectedSource.balance || 0).toLocaleString()} →{' '}
+                      {formatNaira(selectedSource.balance, 0)} →{' '}
                       <span className="text-rose-400 font-bold">
-                        ₦{Math.max((selectedSource.balance || 0) - (transferNum + feeNum), 0).toLocaleString()}
+                        {formatNaira(Math.max((selectedSource.balance || 0) - (transferNum + feeNum), 0), 0)}
                       </span>
                     </div>
                     <div>
                       <span className="font-bold">{selectedDest.accountName}:</span>{' '}
-                      ₦{(selectedDest.balance || 0).toLocaleString()} →{' '}
+                      {formatNaira(selectedDest.balance, 0)} →{' '}
                       <span className="text-emerald-400 font-bold">
-                        ₦{((selectedDest.balance || 0) + transferNum).toLocaleString()}
+                        {formatNaira((selectedDest.balance || 0) + transferNum, 0)}
                       </span>
                     </div>
                   </div>
@@ -1020,11 +1027,11 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
             </div>
 
             {/* Current Balance Ribbon */}
-            <div className={`p-4 border-b flex items-center justify-between shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-blue-50/50'}`}>
+            <div className={`p-4 border-b flex items-center justify-between shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-400">Ledger Balance</span>
-                <div className="text-xl font-mono font-black text-emerald-400">
-                  ₦{(statementDrawerAccount.balance || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <div className="text-xl font-mono font-bold">
+                  {formatNaira(statementDrawerAccount.balance)}
                 </div>
               </div>
               <button
@@ -1054,7 +1061,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                   </div>
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className={`border-b text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                      <tr className={`border-b text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-500'}`}>
                         <th className="py-2.5">Date</th>
                         <th className="py-2.5">Voucher</th>
                         <th className="py-2.5">Description</th>
@@ -1069,18 +1076,18 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab }) => {
                           <td className="py-2.5 text-slate-400">
                             {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
                           </td>
-                          <td className="py-2.5 text-blue-400 font-bold">{tx.voucherNumber}</td>
-                          <td className="py-2.5 text-slate-300 font-sans text-xs max-w-[160px] truncate">
+                          <td className="py-2.5 text-blue-500 font-semibold">{tx.voucherNumber}</td>
+                          <td className="py-2.5 font-sans text-xs max-w-[160px] truncate">
                             {tx.description}
                           </td>
-                          <td className="py-2.5 text-right text-emerald-400 font-bold">
-                            {tx.debit > 0 ? `₦${tx.debit.toLocaleString()}` : '—'}
+                          <td className="py-2.5 text-right text-emerald-500 font-semibold">
+                            {tx.debit > 0 ? formatNaira(tx.debit, 0) : '—'}
                           </td>
-                          <td className="py-2.5 text-right text-rose-400 font-bold">
-                            {tx.credit > 0 ? `₦${tx.credit.toLocaleString()}` : '—'}
+                          <td className="py-2.5 text-right text-rose-500 font-semibold">
+                            {tx.credit > 0 ? formatNaira(tx.credit, 0) : '—'}
                           </td>
-                          <td className="py-2.5 text-right font-bold text-slate-200">
-                            ₦{(tx.runningBalance || 0).toLocaleString()}
+                          <td className="py-2.5 text-right font-semibold">
+                            {formatNaira(tx.runningBalance, 0)}
                           </td>
                         </tr>
                       ))}

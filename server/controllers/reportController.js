@@ -2,115 +2,197 @@ import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import FiscalYear from '../models/FiscalYear.js';
 
-// 1. MONTHLY PROFIT & LOSS (INCOME STATEMENT)
+// 1. MONTHLY & YEAR-TO-DATE PROFIT & LOSS (INCOME STATEMENT) + 12-MONTH TREND
 export const getProfitAndLoss = async (req, res) => {
   try {
     const userId = req.user._id;
     const now = new Date();
+    const round2 = (n) => {
+      const val = Math.round((Number(n) || 0) * 100) / 100;
+      return Object.is(val, -0) ? 0 : val;
+    };
 
     const selectedYear = parseInt(req.query.year, 10) || now.getFullYear();
-    const selectedMonth = parseInt(req.query.month, 10) || (now.getMonth() + 1); // 1-12
+    const selectedMonth = Math.min(12, Math.max(1, parseInt(req.query.month, 10) || (now.getMonth() + 1)));
+    const scope = req.query.scope === 'ytd' ? 'ytd' : 'monthly';
 
-    // Date boundary for selected month
-    const startOfMonth = new Date(Date.UTC(selectedYear, selectedMonth - 1, 1, 0, 0, 0));
-    const endOfMonth = new Date(Date.UTC(selectedYear, selectedMonth, 0, 23, 59, 59, 999));
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    // Fetch all posted vouchers within this date window
-    const postedEntries = await JournalEntry.find({
-      user: userId,
-      status: 'Posted',
-      entryDate: { $gte: startOfMonth, $lte: endOfMonth },
-    });
+    // Selected window boundary
+    const startDate =
+      scope === 'ytd'
+        ? new Date(Date.UTC(selectedYear, 0, 1, 0, 0, 0))
+        : new Date(Date.UTC(selectedYear, selectedMonth - 1, 1, 0, 0, 0));
+    const endDate = new Date(Date.UTC(selectedYear, selectedMonth, 0, 23, 59, 59, 999));
 
-    // Also get all Revenue and Expense accounts from COA to display complete categories
-    const coaAccounts = await Account.find({
-      user: userId,
-      category: { $in: ['Revenue', 'Expense'] },
-    });
+    // Comparison window boundary
+    let prevStartDate;
+    let prevEndDate;
+    let comparisonLabel;
+
+    if (scope === 'ytd') {
+      const prevYear = selectedYear - 1;
+      prevStartDate = new Date(Date.UTC(prevYear, 0, 1, 0, 0, 0));
+      prevEndDate = new Date(Date.UTC(prevYear, selectedMonth, 0, 23, 59, 59, 999));
+      comparisonLabel = selectedMonth === 1 ? `Jan ${prevYear}` : `Jan–${MONTH_SHORT[selectedMonth - 1]} ${prevYear}`;
+    } else {
+      const prevYear = selectedMonth === 1 ? selectedYear - 1 : selectedYear;
+      const prevMonth = selectedMonth === 1 ? 12 : selectedMonth - 1;
+      prevStartDate = new Date(Date.UTC(prevYear, prevMonth - 1, 1, 0, 0, 0));
+      prevEndDate = new Date(Date.UTC(prevYear, prevMonth, 0, 23, 59, 59, 999));
+      comparisonLabel = `${MONTH_SHORT[prevMonth - 1]} ${prevYear}`;
+    }
+
+    // Full year window for 12-month Jan–Dec trend
+    const yearStart = new Date(Date.UTC(selectedYear, 0, 1, 0, 0, 0));
+    const yearEnd = new Date(Date.UTC(selectedYear, 11, 31, 23, 59, 59, 999));
+
+    const [yearEntries, prevEntries, coaAccounts] = await Promise.all([
+      JournalEntry.find({
+        user: userId,
+        status: 'Posted',
+        entryDate: { $gte: yearStart, $lte: yearEnd },
+      }).lean(),
+      JournalEntry.find({
+        user: userId,
+        status: 'Posted',
+        entryDate: { $gte: prevStartDate, $lte: prevEndDate },
+      }).lean(),
+      Account.find({
+        user: userId,
+        category: { $in: ['Revenue', 'Expense'] },
+      }).lean(),
+    ]);
+
+    const extractEntryPnL = (entry) => {
+      let rev = 0;
+      let exp = 0;
+      const revItems = [];
+      const expItems = [];
+
+      const handleLeg = (code, name, category, debit, credit) => {
+        if (!code) return;
+        const netCredit = credit - debit;
+        const netDebit = debit - credit;
+        if (category === 'Revenue' || String(code).startsWith('4')) {
+          rev += netCredit;
+          revItems.push({ code, name: name || code, amount: netCredit });
+        } else if (category === 'Expense' || String(code).startsWith('5')) {
+          exp += netDebit;
+          expItems.push({ code, name: name || code, amount: netDebit });
+        }
+      };
+
+      for (const line of entry.lines || []) {
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
+        handleLeg(line.accountCode, line.accountName, line.category, d, c);
+        if (line.offsetAccountCode) {
+          handleLeg(line.offsetAccountCode, line.offsetAccountName, line.offsetCategory, c, d);
+        }
+      }
+
+      return { rev, exp, revItems, expItems };
+    };
 
     const revenueMap = {};
     const expenseMap = {};
-
-    // Initialize map from COA
     for (const acc of coaAccounts) {
       if (acc.category === 'Revenue') {
-        revenueMap[acc.accountCode] = {
-          code: acc.accountCode,
-          name: acc.accountName,
-          category: 'Revenue',
-          total: 0,
-        };
+        revenueMap[acc.accountCode] = { code: acc.accountCode, name: acc.accountName, category: 'Revenue', total: 0 };
       } else if (acc.category === 'Expense') {
-        expenseMap[acc.accountCode] = {
-          code: acc.accountCode,
-          name: acc.accountName,
-          category: 'Expense',
-          total: 0,
-        };
+        expenseMap[acc.accountCode] = { code: acc.accountCode, name: acc.accountName, category: 'Expense', total: 0 };
       }
     }
+
+    // Initialize 12-month trend buckets
+    const monthlyTrend = MONTH_NAMES.map((label, idx) => ({
+      month: idx + 1,
+      label,
+      shortLabel: MONTH_SHORT[idx],
+      revenue: 0,
+      expense: 0,
+      net: 0,
+    }));
 
     let totalRevenue = 0;
     let totalExpense = 0;
+    let vouchersPosted = 0;
 
-    const processMovement = (code, name, category, debit, credit) => {
-      const netCredit = credit - debit;
-      const netDebit = debit - credit;
+    for (const entry of yearEntries) {
+      const dt = new Date(entry.entryDate);
+      const mIdx = dt.getUTCMonth();
+      const { rev, exp, revItems, expItems } = extractEntryPnL(entry);
 
-      if (category === 'Revenue' || (code && code.startsWith('4'))) {
-        if (!revenueMap[code]) {
-          revenueMap[code] = {
-            code,
-            name: name || code,
-            category: 'Revenue',
-            total: 0,
-          };
-        }
-        revenueMap[code].total += netCredit;
-        totalRevenue += netCredit;
-      } else if (category === 'Expense' || (code && code.startsWith('5'))) {
-        if (!expenseMap[code]) {
-          expenseMap[code] = {
-            code,
-            name: name || code,
-            category: 'Expense',
-            total: 0,
-          };
-        }
-        expenseMap[code].total += netDebit;
-        totalExpense += netDebit;
+      if (mIdx >= 0 && mIdx < 12) {
+        monthlyTrend[mIdx].revenue = round2(monthlyTrend[mIdx].revenue + rev);
+        monthlyTrend[mIdx].expense = round2(monthlyTrend[mIdx].expense + exp);
+        monthlyTrend[mIdx].net = round2(monthlyTrend[mIdx].revenue - monthlyTrend[mIdx].expense);
       }
-    };
 
-    // Aggregate from posted voucher lines (both primary and offset)
-    for (const entry of postedEntries) {
-      for (const line of entry.lines) {
-        const d = Number(line.debit) || 0;
-        const c = Number(line.credit) || 0;
+      if (dt >= startDate && dt <= endDate) {
+        vouchersPosted += 1;
+        totalRevenue = round2(totalRevenue + rev);
+        totalExpense = round2(totalExpense + exp);
 
-        // 1. Primary side
-        processMovement(line.accountCode, line.accountName, line.category, d, c);
-
-        // 2. Offset side (opposite amount)
-        if (line.offsetAccountCode) {
-          processMovement(line.offsetAccountCode, line.offsetAccountName, line.offsetCategory, c, d);
+        for (const r of revItems) {
+          if (!revenueMap[r.code]) {
+            revenueMap[r.code] = { code: r.code, name: r.name, category: 'Revenue', total: 0 };
+          }
+          revenueMap[r.code].total = round2(revenueMap[r.code].total + r.amount);
+        }
+        for (const e of expItems) {
+          if (!expenseMap[e.code]) {
+            expenseMap[e.code] = { code: e.code, name: e.name, category: 'Expense', total: 0 };
+          }
+          expenseMap[e.code].total = round2(expenseMap[e.code].total + e.amount);
         }
       }
     }
 
-    const revenueList = Object.values(revenueMap).filter(r => r.total !== 0);
+    // Previous period totals for MoM / YoY delta
+    let prevRevenue = 0;
+    let prevExpense = 0;
+    for (const entry of prevEntries) {
+      const { rev, exp } = extractEntryPnL(entry);
+      prevRevenue = round2(prevRevenue + rev);
+      prevExpense = round2(prevExpense + exp);
+    }
+    const prevNet = round2(prevRevenue - prevExpense);
+
+    const calcPct = (curr, prev) => {
+      if (Math.abs(prev) < 0.01) return curr === 0 ? 0 : null;
+      return Math.round(((curr - prev) / Math.abs(prev)) * 1000) / 10;
+    };
+
+    const revenueList = Object.values(revenueMap)
+      .filter((r) => Math.abs(r.total) >= 0.01)
+      .sort((a, b) => b.total - a.total);
     const expenseList = Object.values(expenseMap).sort((a, b) => b.total - a.total);
 
-    const netProfitOrLoss = totalRevenue - totalExpense;
+    const netProfitOrLoss = round2(totalRevenue - totalExpense);
     const isProfitable = netProfitOrLoss >= 0;
     const margin = totalRevenue > 0 ? ((netProfitOrLoss / totalRevenue) * 100).toFixed(1) : '0.0';
 
+    const periodLabel =
+      scope === 'ytd'
+        ? selectedMonth === 1
+          ? `January ${selectedYear} (YTD)`
+          : `Jan – ${MONTH_SHORT[selectedMonth - 1]} ${selectedYear} (YTD)`
+        : `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}`;
+
     res.status(200).json({
       period: {
+        scope,
         month: selectedMonth,
         year: selectedYear,
-        startDate: startOfMonth,
-        endDate: endOfMonth,
+        label: periodLabel,
+        startDate,
+        endDate,
       },
       summary: {
         totalRevenue,
@@ -118,14 +200,24 @@ export const getProfitAndLoss = async (req, res) => {
         netProfitOrLoss,
         isProfitable,
         margin: `${margin}%`,
-        vouchersPosted: postedEntries.length,
+        vouchersPosted,
       },
+      comparison: {
+        label: comparisonLabel,
+        totalRevenue: prevRevenue,
+        totalExpense: prevExpense,
+        netProfitOrLoss: prevNet,
+        revenueChangePct: calcPct(totalRevenue, prevRevenue),
+        expenseChangePct: calcPct(totalExpense, prevExpense),
+        netDelta: round2(netProfitOrLoss - prevNet),
+      },
+      monthlyTrend,
       revenueBreakdown: revenueList,
       expenseBreakdown: expenseList,
     });
   } catch (error) {
     console.error("Profit & Loss Report Error:", error.message);
-    res.status(500).json({ message: "Failed to generate monthly Profit & Loss report." });
+    res.status(500).json({ message: "Failed to generate Profit & Loss report." });
   }
 };
 
