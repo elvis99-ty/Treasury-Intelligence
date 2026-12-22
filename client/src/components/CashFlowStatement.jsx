@@ -355,14 +355,22 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
       ) : report ? (
         <>
           {/* Reconciliation Banner */}
-          <div className="p-4 rounded-2xl border bg-emerald-500/10 border-emerald-500/30 text-emerald-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${ui.card}`}>
             <div className="flex items-center gap-3">
-              <CheckCircle2 size={20} className="shrink-0" />
+              <div
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  isDarkMode
+                    ? 'bg-slate-950 border-slate-800 text-emerald-500'
+                    : 'bg-slate-50 border-slate-200 text-emerald-600'
+                }`}
+              >
+                <CheckCircle2 size={18} />
+              </div>
               <div>
-                <p className="text-xs font-black uppercase tracking-wider">
+                <p className={`text-xs font-bold uppercase tracking-wider ${ui.title}`}>
                   Cash Flow Reconciled to Bank Ledger
                 </p>
-                <p className="text-[11px] opacity-85 mt-0.5">
+                <p className={`text-[11px] font-mono mt-0.5 ${ui.subText}`}>
                   Opening Cash ({formatNaira(report.reconciliation.openingCash, balancesHidden)}) + Net Cash Movement (
                   {formatNaira(report.reconciliation.netCashChange, balancesHidden, true)}) = Closing Cash (
                   {formatNaira(report.reconciliation.closingCash, balancesHidden)})

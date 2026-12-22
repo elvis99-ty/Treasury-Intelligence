@@ -330,17 +330,23 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
             <div
               className={`p-4 rounded-2xl border flex flex-col justify-between ${
                 data.totals.isBalanced
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                  ? ui.card
+                  : isDarkMode
+                  ? 'bg-rose-950/30 border-rose-500/30'
+                  : 'bg-rose-50 border-rose-200'
               }`}
             >
               <div className="flex items-center gap-2">
-                {data.totals.isBalanced ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                <span className="text-[10px] font-black uppercase tracking-widest">
+                {data.totals.isBalanced ? (
+                  <CheckCircle2 size={16} className="text-emerald-600" />
+                ) : (
+                  <AlertCircle size={16} className="text-rose-500" />
+                )}
+                <span className={`text-[10px] font-bold uppercase tracking-widest ${data.totals.isBalanced ? ui.title : 'text-rose-500'}`}>
                   {data.totals.isBalanced ? 'Balanced' : 'Out of Balance'}
                 </span>
               </div>
-              <p className="text-xs font-medium opacity-90 mt-2">
+              <p className={`text-xs font-medium mt-2 ${data.totals.isBalanced ? ui.subText : 'text-rose-500'}`}>
                 {data.totals.isBalanced
                   ? 'Total Debits equal Total Credits across all posted vouchers.'
                   : `Variance of ${formatNaira(data.totals.difference, balancesHidden)} detected.`}
