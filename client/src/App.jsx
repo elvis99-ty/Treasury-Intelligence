@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import API from './api/axios';
 import Navbar from './components/Navbar';
+import LandingPage from './pages/LandingPage';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import OnboardingWizard from './components/OnboardingWizard';
@@ -74,8 +75,8 @@ function App() {
   if (isVerifying) {
     return (
       <LoadingScreen
-        message="Authenticating Terminal Clearance..."
-        submessage="Synchronizing financial cryptographic nodes and verifying access credentials..."
+        message="Verifying Session..."
+        submessage="Loading your Treasury Intelligence workspace..."
       />
     );
   }
@@ -93,19 +94,7 @@ function App() {
           authState.isAuthenticated ? (
             <Navigate to={authState.isOnboarded ? "/dashboard" : "/dashboard/setup"} replace />
           ) : (
-            <div className="pt-32 flex flex-col items-center justify-center text-center px-4">
-              <h1 className="text-5xl md:text-7xl font-black text-white tracking-tighter leading-tight">
-                Master Your <span className="text-blue-500">Capital.</span>
-              </h1>
-              <p className="mt-6 text-slate-400 max-w-xl text-lg">
-                High-fidelity treasury management and fiscal ledger synchronization.
-              </p>
-              <div className="mt-10">
-                <Link to="/auth" className="bg-white text-black px-10 py-4 rounded-full font-bold hover:bg-blue-500 hover:text-white transition-all shadow-xl shadow-white/5">
-                  Initialize Treasury
-                </Link>
-              </div>
-            </div>
+            <LandingPage />
           )
         } />
 

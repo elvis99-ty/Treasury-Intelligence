@@ -1,12 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import API from '../api/axios';
 import { Eye, EyeOff, User, Mail, Lock, ShieldCheck, Loader2, CheckCircle2 } from 'lucide-react';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
 const Register = () => {
+  const [searchParams] = useSearchParams();
   const [step, setStep] = useState('auth'); 
-  const [isLogin, setIsLogin] = useState(false);
+  const [isLogin, setIsLogin] = useState(searchParams.get('mode') === 'login');
+
+  useEffect(() => {
+    const mode = searchParams.get('mode');
+    if (mode === 'login') {
+      setStep('auth');
+      setIsLogin(true);
+    } else if (mode === 'register') {
+      setStep('auth');
+      setIsLogin(false);
+    }
+  }, [searchParams]);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
   const [otp, setOtp] = useState(['', '', '', '', '', '']); 
@@ -28,7 +41,7 @@ const Register = () => {
   useEffect(() => {
     const pass = formData.password;
     setValidations({
-      length: pass.length >= 4 && pass.length <= 10,
+      length: pass.length >= 6,
       specialChar: /[!@#$%^&*(),.?":{}|<>]/.test(pass),
       uppercase: /[A-Z]/.test(pass),
       match: pass === formData.confirmPassword && pass.length > 0 
@@ -216,17 +229,17 @@ const Register = () => {
                <Logo size="md" variant="icon" />
                <h1 className="text-2xl font-black leading-none tracking-tighter uppercase">TREASURY<br/>INTELLIGENCE</h1>
             </div>
-            <p className="text-blue-100 text-[13px] font-light leading-relaxed">
-              {step === 'forgot' ? "Recover your financial node access." : 
-               step === 'reset' ? "Verify identity to update secure credentials." :
-               step === 'otp' ? "Verification required to secure your financial node." : 
-               isLogin ? "Authorized personnel only. Enter terminal credentials." : 
-               "Initialize your node in the global capital network."}
+            <p className="text-slate-200/90 text-[13px] font-normal leading-relaxed">
+              {step === 'forgot' ? "Enter your registered email to receive a 6-digit password recovery code." : 
+               step === 'reset' ? "Enter the 6-digit verification code from your email and choose a new password." :
+               step === 'otp' ? "Verify your email address with the 6-digit code to activate your private ledger." : 
+               isLogin ? "Sign in to access your double-entry ledger, bank reconciliation, and live financial statements." : 
+               "Create your free Treasury Intelligence workspace and start managing your finances on real accounting standards."}
             </p>
           </div>
           <button onClick={() => { setStep('auth'); setIsLogin(!isLogin); setMessage(''); setOnboarded(false); }} 
-            className="text-[10px] font-bold uppercase tracking-widest border border-white/20 px-6 py-2.5 rounded-full hover:bg-white/10 transition-all active:scale-95" disabled={loading}>
-            {isLogin ? "Create Account" : "Access Terminal"}
+            className="text-[11px] font-bold uppercase tracking-wider border border-white/20 px-6 py-2.5 rounded-xl hover:bg-white/10 transition-all active:scale-95" disabled={loading}>
+            {isLogin ? "Create Free Account" : "Already have an account? Sign In"}
           </button>
         </div>
 
@@ -237,8 +250,10 @@ const Register = () => {
             {/* 1. AUTH SCREEN */}
             {step === 'auth' && (
               <>
-                <h2 className="text-xl font-bold mb-1 tracking-tight">{isLogin ? "Sign In" : "Register Agent"}</h2>
-                <p className="text-slate-500 text-[11px] mb-6 font-medium uppercase tracking-wider italic">Authentication Required</p>
+                <h2 className="text-xl font-bold mb-1 tracking-tight">{isLogin ? "Sign In" : "Create Account"}</h2>
+                <p className="text-slate-500 text-xs mb-6 font-medium">
+                  {isLogin ? "Enter your credentials to continue" : "Start with V1 Core free forever"}
+                </p>
                 
                 {onboarded && isLogin && (
                     <div className="mb-6 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-3 animate-in zoom-in-95 duration-500">
@@ -268,13 +283,13 @@ const Register = () => {
                   {isLogin && <button type="button" onClick={() => { setStep('forgot'); setMessage(''); }} className="text-[10px] text-slate-500 hover:text-blue-400 mt-1">Forgot Password?</button>}
                   {!isLogin && (
                     <div className="pt-2 space-y-1.5 px-1">
-                      <ValidationItem label="4-10 Characters" isValid={validations.length} />
-                      <ValidationItem label="Special Character (@, #, $)" isValid={validations.specialChar} />
-                      <ValidationItem label="Uppercase Letter" isValid={validations.uppercase} />
+                      <ValidationItem label="At least 6 characters" isValid={validations.length} />
+                      <ValidationItem label="Special character (@, #, $)" isValid={validations.specialChar} />
+                      <ValidationItem label="Uppercase letter" isValid={validations.uppercase} />
                     </div>
                   )}
-                  <button disabled={loading} className="w-full bg-white text-black font-black py-3.5 rounded-full mt-4 hover:bg-slate-200 transition-all text-[11px] tracking-[0.15em] uppercase shadow-lg flex items-center justify-center disabled:opacity-70">
-                    {loading ? <Loader2 className="animate-spin" size={18} /> : (isLogin ? "INITIALIZE SESSION" : "CONFIRM IDENTITY")}
+                  <button disabled={loading} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 rounded-xl mt-4 transition-all text-xs tracking-wider uppercase flex items-center justify-center disabled:opacity-70">
+                    {loading ? <Loader2 className="animate-spin" size={18} /> : (isLogin ? "Sign In" : "Create Account")}
                   </button>
                 </form>
               </>
