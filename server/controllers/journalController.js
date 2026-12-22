@@ -237,6 +237,270 @@ export const deleteJournalEntry = async (req, res) => {
   }
 };
 
+// PRE-POSTING VALIDATION ENGINE (Runs full IFRS/GAAP & governance checks without mutating balances)
+export const validateJournalEntry = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const entry = await JournalEntry.findOne({ _id: req.params.id, user: userId }).lean();
+
+    if (!entry) {
+      return res.status(404).json({ message: "Voucher not found." });
+    }
+
+    if (entry.status === 'Posted') {
+      return res.status(400).json({ message: "Voucher is already posted to the General Ledger." });
+    }
+
+    // Allow validating live unsaved working lines sent from the UI, or fall back to persisted lines
+    const linesToCheck = Array.isArray(req.body?.lines) ? req.body.lines : (entry.lines || []);
+    const headerDate = req.body?.entryDate ? new Date(req.body.entryDate) : (entry.entryDate || new Date());
+
+    const checks = [];
+    const errors = [];
+    const warnings = [];
+
+    // 1. GLOBAL SYSTEM LOCK CHECK
+    const user = await User.findById(userId).select('nodeConfiguration').lean();
+    if (user?.nodeConfiguration?.systemLock) {
+      const msg = "Global System Lock is enabled in COA & Settings. Unlock the ledger before posting.";
+      errors.push(msg);
+      checks.push({ id: 'system-lock', label: 'Global System Lock', status: 'fail', detail: msg });
+    } else {
+      checks.push({
+        id: 'system-lock',
+        label: 'Global System Lock',
+        status: 'pass',
+        detail: 'Ledger is unlocked and accepting new postings.',
+      });
+    }
+
+    // 2. LINE INTEGRITY CHECK
+    const lineErrors = [];
+    if (!linesToCheck || linesToCheck.length === 0) {
+      lineErrors.push("Voucher has no journal lines. Add at least one line with an account and amount.");
+    } else {
+      const hasEnoughEntries =
+        linesToCheck.length >= 2 ||
+        (linesToCheck.length === 1 && (linesToCheck[0].offsetAccount || linesToCheck[0].offsetAccountCode));
+
+      if (!hasEnoughEntries) {
+        lineErrors.push("Double-entry requires at least 2 lines, or 1 line with an Offset Account selected.");
+      }
+
+      for (let i = 0; i < linesToCheck.length; i++) {
+        const l = linesToCheck[i];
+        const debit = Number(l.debit) || 0;
+        const credit = Number(l.credit) || 0;
+
+        if (!l.account && !l.accountCode) {
+          lineErrors.push(`Line ${i + 1}: Primary Account is missing.`);
+        }
+        if (debit <= 0 && credit <= 0) {
+          lineErrors.push(`Line ${i + 1}: Must have a Debit or Credit amount greater than ₦0.00.`);
+        }
+        if (debit > 0 && credit > 0) {
+          lineErrors.push(`Line ${i + 1}: Cannot have both Debit and Credit populated on the same line.`);
+        }
+        if (
+          (l.account && l.offsetAccount && String(l.account) === String(l.offsetAccount)) ||
+          (l.accountCode && l.offsetAccountCode && String(l.accountCode) === String(l.offsetAccountCode))
+        ) {
+          lineErrors.push(`Line ${i + 1}: Account and Offset Account cannot be the same.`);
+        }
+      }
+    }
+
+    if (lineErrors.length > 0) {
+      errors.push(...lineErrors);
+      checks.push({
+        id: 'line-integrity',
+        label: 'Line Structure & Completeness',
+        status: 'fail',
+        detail: lineErrors[0],
+        issues: lineErrors,
+      });
+    } else {
+      checks.push({
+        id: 'line-integrity',
+        label: 'Line Structure & Completeness',
+        status: 'pass',
+        detail: `${linesToCheck.length} journal line(s) properly structured.`,
+      });
+    }
+
+    // 3. DOUBLE-ENTRY EQUILIBRIUM CHECK (DEBIT = CREDIT)
+    const { effectiveDebit, effectiveCredit, diff } = computeEffectiveTotals(linesToCheck || []);
+    if (effectiveDebit <= 0) {
+      const msg = "Total voucher value is ₦0.00. Enter valid Debit and Credit amounts.";
+      errors.push(msg);
+      checks.push({ id: 'double-entry', label: 'Double-Entry Balance (Dr = Cr)', status: 'fail', detail: msg });
+    } else if (diff > 0.01) {
+      const msg = `Out of balance by ₦${diff.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Debits (₦${effectiveDebit.toLocaleString('en-NG', { minimumFractionDigits: 2 })}) must equal Credits (₦${effectiveCredit.toLocaleString('en-NG', { minimumFractionDigits: 2 })}).`;
+      errors.push(msg);
+      checks.push({ id: 'double-entry', label: 'Double-Entry Balance (Dr = Cr)', status: 'fail', detail: msg });
+    } else {
+      checks.push({
+        id: 'double-entry',
+        label: 'Double-Entry Balance (Dr = Cr)',
+        status: 'pass',
+        detail: `Balanced: Total Debits = Total Credits (₦${effectiveDebit.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
+      });
+    }
+
+    // 4. FISCAL PERIOD & GENERAL JOURNAL MODULE LOCK CHECK
+    const periodErrors = [];
+    const checkedPeriods = new Set();
+    const datesToCheck = [{ label: 'Voucher Header', date: headerDate }];
+    (linesToCheck || []).forEach((l, i) => {
+      if (l.date) datesToCheck.push({ label: `Line ${i + 1}`, date: new Date(l.date) });
+    });
+
+    for (const item of datesToCheck) {
+      const dt = new Date(item.date);
+      if (Number.isNaN(dt.getTime())) {
+        periodErrors.push(`${item.label}: Invalid posting date.`);
+        continue;
+      }
+      const dateKey = dt.toISOString().slice(0, 10);
+      if (checkedPeriods.has(dateKey)) continue;
+      checkedPeriods.add(dateKey);
+
+      try {
+        await assertPostingAllowed(userId, dt, 'journal');
+      } catch (fiscalErr) {
+        periodErrors.push(`${item.label} (${dt.toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}): ${fiscalErr.message}`);
+      }
+    }
+
+    if (periodErrors.length > 0) {
+      errors.push(...periodErrors);
+      checks.push({
+        id: 'fiscal-period',
+        label: 'Fiscal Period & Module Status',
+        status: 'fail',
+        detail: periodErrors[0],
+        issues: periodErrors,
+      });
+    } else {
+      checks.push({
+        id: 'fiscal-period',
+        label: 'Fiscal Period & Module Status',
+        status: 'pass',
+        detail: 'Target fiscal period is Open and General Journal module postings are allowed.',
+      });
+    }
+
+    // 5. CHART OF ACCOUNTS EXISTENCE & ACTIVE STATUS CHECK + 6. BANK LIQUIDITY CHECK
+    const accountErrors = [];
+    const bankNetDeltas = new Map(); // accountId -> { account, delta }
+    const userAccounts = await Account.find({ user: userId }).lean();
+    const accById = new Map(userAccounts.map((a) => [String(a._id), a]));
+    const accByCode = new Map(userAccounts.map((a) => [String(a.accountCode), a]));
+
+    const lookupAcc = (id, code) => {
+      if (id && accById.has(String(id))) return accById.get(String(id));
+      if (code && accByCode.has(String(code))) return accByCode.get(String(code));
+      return null;
+    };
+
+    const trackBankImpact = (acc, debit, credit) => {
+      if (!acc) return;
+      const code = String(acc.accountCode || '');
+      if (acc.category === 'Asset' && (code.startsWith('14') || code.startsWith('10') || code.startsWith('11'))) {
+        const key = String(acc._id);
+        const existing = bankNetDeltas.get(key) || { account: acc, delta: 0 };
+        existing.delta += debit - credit;
+        bankNetDeltas.set(key, existing);
+      }
+    };
+
+    for (let i = 0; i < (linesToCheck || []).length; i++) {
+      const l = linesToCheck[i];
+      const debit = Number(l.debit) || 0;
+      const credit = Number(l.credit) || 0;
+
+      if (l.account || l.accountCode) {
+        const primaryAcc = lookupAcc(l.account, l.accountCode);
+        if (!primaryAcc) {
+          accountErrors.push(`Line ${i + 1}: Account (${l.accountCode || l.account}) does not exist in Chart of Accounts.`);
+        } else if (primaryAcc.isActive === false) {
+          accountErrors.push(`Line ${i + 1}: Account ${primaryAcc.accountCode} (${primaryAcc.accountName}) is archived and blocked from posting.`);
+        } else {
+          trackBankImpact(primaryAcc, debit, credit);
+        }
+      }
+
+      if (l.offsetAccount || l.offsetAccountCode) {
+        const offsetAcc = lookupAcc(l.offsetAccount, l.offsetAccountCode);
+        if (!offsetAcc) {
+          accountErrors.push(`Line ${i + 1}: Offset Account (${l.offsetAccountCode || l.offsetAccount}) does not exist in Chart of Accounts.`);
+        } else if (offsetAcc.isActive === false) {
+          accountErrors.push(`Line ${i + 1}: Offset Account ${offsetAcc.accountCode} (${offsetAcc.accountName}) is archived and blocked from posting.`);
+        } else {
+          trackBankImpact(offsetAcc, credit, debit);
+        }
+      }
+    }
+
+    if (accountErrors.length > 0) {
+      errors.push(...accountErrors);
+      checks.push({
+        id: 'accounts-active',
+        label: 'Chart of Accounts Verification',
+        status: 'fail',
+        detail: accountErrors[0],
+        issues: accountErrors,
+      });
+    } else {
+      checks.push({
+        id: 'accounts-active',
+        label: 'Chart of Accounts Verification',
+        status: 'pass',
+        detail: 'All primary and offset accounts are verified active in the Chart of Accounts.',
+      });
+    }
+
+    // 6. BANK LIQUIDITY WARNING (Non-blocking advisory if a bank account would go below ₦0)
+    for (const { account, delta } of bankNetDeltas.values()) {
+      const projected = (Number(account.balance) || 0) + delta;
+      if (delta < 0 && projected < -0.005) {
+        warnings.push(
+          `${account.accountCode} (${account.accountName}) will drop below ₦0.00 after posting (projected balance: -₦${Math.abs(projected).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
+        );
+      }
+    }
+
+    checks.push({
+      id: 'bank-liquidity',
+      label: 'Bank Liquidity Check',
+      status: warnings.length > 0 ? 'warning' : 'pass',
+      detail:
+        warnings.length > 0
+          ? warnings[0]
+          : bankNetDeltas.size > 0
+          ? 'All affected bank accounts maintain sufficient positive balance.'
+          : 'No bank cash accounts affected by this voucher.',
+    });
+
+    const passed = errors.length === 0;
+
+    res.status(200).json({
+      passed,
+      checkedAt: new Date().toISOString(),
+      summary: passed
+        ? 'All pre-posting compliance checks cleared. Voucher is approved for posting to the General Ledger.'
+        : `Validation bounced back with ${errors.length} issue${errors.length > 1 ? 's' : ''}. Resolve the errors below before posting.`,
+      totals: { effectiveDebit, effectiveCredit, diff },
+      checks,
+      errors,
+      warnings,
+    });
+  } catch (error) {
+    console.error("Validate Voucher Error:", error.message);
+    res.status(500).json({ message: "Pre-posting validation engine encountered a server error." });
+  }
+};
+
 // POST TO GENERAL LEDGER (Dynamics 365 Engine with Offset Account Support)
 export const postJournalEntry = async (req, res) => {
   try {
@@ -302,6 +566,9 @@ export const postJournalEntry = async (req, res) => {
       const acc = await Account.findOne(query);
       if (!acc) {
         throw new Error(`${label} (${code || id}) not found in Chart of Accounts.`);
+      }
+      if (acc.isActive === false) {
+        throw new Error(`${label} (${acc.accountCode} - ${acc.accountName}) is archived and cannot be posted to.`);
       }
       accountCache.set(String(acc._id), acc);
       accountCache.set(`code:${acc.accountCode}`, acc);

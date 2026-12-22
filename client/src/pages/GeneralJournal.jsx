@@ -13,6 +13,8 @@ import {
   FileSpreadsheet,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
+  ShieldCheck,
   ChevronDown,
   Lock,
   Search,
@@ -121,11 +123,16 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
   const [openDropdown, setOpenDropdown] = useState(null); // { idx, field: 'account' | 'offset' } | null
   const [dropdownQuery, setDropdownQuery] = useState("");
 
-  // Feedback & unified loading overlay
+  // Feedback, Pre-Posting Validation Report & unified loading overlay
   const [banner, setBanner] = useState({ type: "", text: "" });
+  const [validationReport, setValidationReport] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [loadingOverlay, setLoadingOverlay] = useState(null);
   const [dialog, setDialog] = useState(null);
+
+  useEffect(() => {
+    setValidationReport(null);
+  }, [selectedBatchId, view]);
 
   const typeInputRef = useRef(null);
   const containerRef = useRef(null);
@@ -637,45 +644,46 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
     }
   };
 
-  const handleValidate = () => {
-    const populated = workingLines.filter(
-      (l) => l.accountId || l.accountCode || l.offsetAccountId || Number(l.debit) > 0 || Number(l.credit) > 0
-    );
-    if (populated.length === 0) {
-      showBanner("error", "Validation failed: Add at least one line with an account and amount.");
-      return;
+  const handleValidate = async () => {
+    if (!selectedBatch || selectedBatch.status === "Posted") return;
+
+    setBanner({ type: "", text: "" });
+    setValidationReport(null);
+    setActionLoading(true);
+    setLoadingOverlay({
+      message: "Running Pre-Posting Validation Checks...",
+      submessage:
+        "Verifying double-entry balance, open fiscal period, system lock, and active Chart of Accounts...",
+    });
+
+    try {
+      const payloadLines = serializeWorkingLines();
+      const firstLineDate = payloadLines[0]?.date || selectedBatch.entryDate || new Date().toISOString().split("T")[0];
+
+      // Run real backend validation suite alongside a brief minimum visual pass so the user clearly sees checks execute
+      const [res] = await Promise.all([
+        API.post(`/journal/${selectedBatch._id}/validate`, {
+          entryDate: firstLineDate,
+          lines: payloadLines,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 750)),
+      ]);
+
+      setValidationReport(res.data);
+    } catch (err) {
+      const msg = err.response?.data?.message || "Pre-posting validation failed due to a server error.";
+      setValidationReport({
+        passed: false,
+        checkedAt: new Date().toISOString(),
+        summary: "Validation could not be completed.",
+        checks: [],
+        errors: [msg],
+        warnings: [],
+      });
+    } finally {
+      setActionLoading(false);
+      setLoadingOverlay(null);
     }
-    for (let i = 0; i < populated.length; i++) {
-      const l = populated[i];
-      if (!l.accountId) {
-        showBanner("error", `Validation failed: Line ${i + 1} is missing a primary Account.`);
-        return;
-      }
-      if ((Number(l.debit) || 0) <= 0 && (Number(l.credit) || 0) <= 0) {
-        showBanner("error", `Validation failed: Line ${i + 1} needs a Debit or Credit amount.`);
-        return;
-      }
-      if (l.offsetAccountId && String(l.accountId) === String(l.offsetAccountId)) {
-        showBanner("error", `Validation failed: Line ${i + 1} cannot offset into the same account.`);
-        return;
-      }
-    }
-    const { effectiveDebit, effectiveCredit, diff, isBalanced } = computeVoucherTotals(populated);
-    if (!isBalanced) {
-      showBanner(
-        "error",
-        `Out of balance by ${formatCurrency(diff)}. Debits (${formatCurrency(
-          effectiveDebit
-        )}) must equal Credits (${formatCurrency(effectiveCredit)}).`
-      );
-      return;
-    }
-    showBanner(
-      "success",
-      `Voucher is balanced and ready to post. Total Debit ${formatCurrency(
-        effectiveDebit
-      )} = Total Credit ${formatCurrency(effectiveCredit)}.`
-    );
   };
 
   const handlePostVoucher = async () => {
@@ -727,6 +735,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
       const accountsRes = await API.get("/reports/accounts");
       setAccounts(accountsRes.data || []);
 
+      setValidationReport(null);
       setBatches((prev) => prev.map((b) => (b._id === data.entry._id ? data.entry : b)));
       setWorkingLines(hydrateLines(data.entry));
       showBanner(
@@ -734,7 +743,16 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
         `Voucher ${data.entry.batchId || data.entry.voucherNumber} posted to General Ledger. Account balances updated.`
       );
     } catch (err) {
-      showBanner("error", err.response?.data?.message || "Posting failed.");
+      const msg = err.response?.data?.message || "Posting failed.";
+      showBanner("error", msg);
+      setValidationReport({
+        passed: false,
+        checkedAt: new Date().toISOString(),
+        summary: "Posting bounced back from the General Ledger.",
+        checks: [],
+        errors: [msg],
+        warnings: [],
+      });
     } finally {
       setActionLoading(false);
       setLoadingOverlay(null);
@@ -1490,6 +1508,161 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           <button onClick={() => setBanner({ type: "", text: "" })} className="opacity-60 hover:opacity-100">
             <X size={14} />
           </button>
+        </div>
+      )}
+
+      {/* PRE-POSTING VALIDATION REPORT PANEL */}
+      {validationReport && (
+        <div
+          className={`rounded-2xl border overflow-hidden animate-in fade-in duration-200 ${
+            validationReport.passed
+              ? isDarkMode
+                ? "bg-slate-900/90 border-emerald-500/30"
+                : "bg-white border-emerald-300 shadow-sm"
+              : isDarkMode
+              ? "bg-slate-900/90 border-rose-500/30"
+              : "bg-white border-rose-300 shadow-sm"
+          }`}
+        >
+          {/* Report Header */}
+          <div
+            className={`px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 ${
+              validationReport.passed
+                ? "bg-emerald-500/10 border-emerald-500/20"
+                : "bg-rose-500/10 border-rose-500/20"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {validationReport.passed ? (
+                <ShieldCheck size={18} className="text-emerald-500 shrink-0" />
+              ) : (
+                <AlertCircle size={18} className="text-rose-500 shrink-0" />
+              )}
+              <div>
+                <p
+                  className={`text-xs font-bold uppercase tracking-wider ${
+                    validationReport.passed ? "text-emerald-500" : "text-rose-500"
+                  }`}
+                >
+                  {validationReport.passed
+                    ? "All Checks Cleared — Go for Posting"
+                    : `Validation Bounced Back (${validationReport.errors?.length || 1} Issue${
+                        (validationReport.errors?.length || 1) > 1 ? "s" : ""
+                      })`}
+                </p>
+                <p className={`text-[11px] mt-0.5 ${ui.subText}`}>{validationReport.summary}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {validationReport.passed && !isPosted && (
+                <button
+                  type="button"
+                  onClick={handlePostVoucher}
+                  disabled={actionLoading}
+                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all"
+                >
+                  <Send size={12} />
+                  Post to Ledger Now
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setValidationReport(null)}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  isDarkMode ? "text-slate-400 hover:text-white hover:bg-slate-800" : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                }`}
+                title="Dismiss validation report"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          {/* Check-by-Check Audit Grid */}
+          {validationReport.checks?.length > 0 && (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {validationReport.checks.map((chk) => {
+                const isPass = chk.status === "pass";
+                const isWarn = chk.status === "warning";
+                return (
+                  <div
+                    key={chk.id}
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                      isPass
+                        ? isDarkMode
+                          ? "bg-slate-950/60 border-slate-800"
+                          : "bg-slate-50 border-slate-200"
+                        : isWarn
+                        ? "bg-amber-500/5 border-amber-500/25"
+                        : "bg-rose-500/5 border-rose-500/25"
+                    }`}
+                  >
+                    {isPass ? (
+                      <CheckCircle2 size={14} className="text-emerald-500 shrink-0 mt-0.5" />
+                    ) : isWarn ? (
+                      <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle size={14} className="text-rose-500 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`font-bold text-[11px] ${ui.title}`}>{chk.label}</span>
+                        <span
+                          className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                            isPass
+                              ? "bg-emerald-500/10 text-emerald-500"
+                              : isWarn
+                              ? "bg-amber-500/10 text-amber-500"
+                              : "bg-rose-500/10 text-rose-500"
+                          }`}
+                        >
+                          {chk.status}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] mt-1 leading-relaxed ${isPass ? ui.subText : isWarn ? "text-amber-400" : "text-rose-400"}`}>
+                        {chk.detail}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Explicit Bounce-Back Error List (when multiple errors exist) */}
+          {validationReport.errors?.length > 0 && (
+            <div className={`px-5 py-3.5 border-t ${ui.border} ${isDarkMode ? "bg-slate-950/60" : "bg-rose-50/40"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-rose-500 mb-2">
+                Reasons Posting Bounced Back (Fix Before Posting)
+              </p>
+              <ul className="space-y-1.5 text-xs text-rose-400">
+                {validationReport.errors.map((errText, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="font-mono text-[10px] font-bold mt-0.5">{idx + 1}.</span>
+                    <span>{errText}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Non-blocking Advisory Warnings */}
+          {validationReport.warnings?.length > 0 && (
+            <div className={`px-5 py-3 border-t ${ui.border} ${isDarkMode ? "bg-slate-950/40" : "bg-amber-50/40"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1.5">
+                Advisory Warning (Does Not Block Posting)
+              </p>
+              <ul className="space-y-1 text-xs text-amber-400">
+                {validationReport.warnings.map((wText, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                    <span>{wText}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
