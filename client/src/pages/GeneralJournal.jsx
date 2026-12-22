@@ -1089,19 +1089,19 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             </div>
           </div>
 
-          {/* 7-Column Clean Table (Zero Horizontal Scroll) */}
+          {/* 8-Column Clean Fixed-Layout Table (Zero Horizontal Scroll Across All Pages) */}
           <div className="overflow-visible">
-            <table className="w-full border-collapse text-xs text-left">
+            <table className="w-full table-fixed border-collapse text-xs text-left">
               <thead>
                 <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${ui.border} ${ui.headerRow}`}>
-                  <th className="w-10 px-4 py-3 text-center"></th>
-                  <th className="px-4 py-3">Batch #</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3 text-right">Total Amount</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Modified By</th>
+                  <th className="w-10 px-3 py-3 text-center"></th>
+                  <th className="w-28 px-3 py-3">Batch #</th>
+                  <th className="w-20 px-3 py-3">Type</th>
+                  <th className="px-3 py-3">Description</th>
+                  <th className="w-32 px-3 py-3 text-right">Total Amount</th>
+                  <th className="w-24 px-3 py-3 text-center">Status</th>
+                  <th className="w-28 px-3 py-3">Date</th>
+                  <th className="w-28 px-3 py-3">Modified By</th>
                 </tr>
               </thead>
               <tbody>
@@ -1256,7 +1256,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           isSelected ? ui.rowSelected : ui.rowHover
                         }`}
                       >
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="px-3 py-3.5 text-center">
                           <div
                             className={`w-4 h-4 mx-auto rounded-full border flex items-center justify-center transition-all ${
                               isSelected
@@ -1268,7 +1268,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           </div>
                         </td>
 
-                        <td className="px-4 py-3.5 font-mono font-bold whitespace-nowrap">
+                        <td className="px-3 py-3.5 font-mono font-bold whitespace-nowrap">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1281,7 +1281,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           </button>
                         </td>
 
-                        <td className="px-4 py-3.5 whitespace-nowrap">
+                        <td className="px-3 py-3.5 whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border ${
                               isDarkMode
@@ -1293,31 +1293,35 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           </span>
                         </td>
 
-                        <td className="px-4 py-3.5 max-w-md truncate font-medium">
-                          {b.description || <span className="opacity-40 italic">No description</span>}
-                          <span className={`ml-2 text-[10px] ${ui.subText}`}>
-                            ({(b.lines || []).length} {(b.lines || []).length === 1 ? "line" : "lines"})
-                          </span>
+                        <td className="px-3 py-3.5 font-medium" title={b.description || ""}>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">
+                              {b.description || <span className="opacity-40 italic">No description</span>}
+                            </span>
+                            <span className={`text-[10px] shrink-0 ${ui.subText}`}>
+                              ({(b.lines || []).length} {(b.lines || []).length === 1 ? "line" : "lines"})
+                            </span>
+                          </div>
                         </td>
 
-                        <td className="px-4 py-3.5 text-right font-mono font-bold whitespace-nowrap">
+                        <td className="px-3 py-3.5 text-right font-mono font-bold whitespace-nowrap">
                           {formatCurrency(displayAmount, balancesHidden)}
                         </td>
 
-                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                        <td className="px-3 py-3.5 text-center whitespace-nowrap">
                           {isPosted ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 border border-slate-500/20 ${isDarkMode ? "text-emerald-500" : "text-emerald-600"}`}>
                               <Lock size={10} />
                               Posted
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-amber-500 border border-slate-500/20">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 border border-slate-500/20 ${isDarkMode ? "text-amber-500" : "text-amber-600"}`}>
                               Draft
                             </span>
                           )}
                         </td>
 
-                        <td className={`px-4 py-3.5 whitespace-nowrap ${ui.subText}`}>
+                        <td className={`px-3 py-3.5 whitespace-nowrap ${ui.subText}`}>
                           {new Date(b.postedAt || b.entryDate || b.createdAt).toLocaleDateString("en-NG", {
                             day: "2-digit",
                             month: "short",
@@ -1325,7 +1329,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           })}
                         </td>
 
-                        <td className={`px-4 py-3.5 whitespace-nowrap ${ui.subText}`}>
+                        <td className={`px-3 py-3.5 truncate ${ui.subText}`} title={b.modifiedBy || user?.fullName || "Admin"}>
                           {b.modifiedBy || user?.fullName || "Admin"}
                         </td>
                       </tr>
