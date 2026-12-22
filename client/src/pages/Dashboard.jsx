@@ -16,6 +16,8 @@ import VendorsManagement from '../components/VendorsManagement';
 import FiscalPeriods from '../components/FiscalPeriods';
 import SettingsAndCOA from '../components/SettingsAndCOA';
 import SuperAdminConsole from '../components/SuperAdminConsole';
+import BudgetPlanning from '../components/BudgetPlanning';
+import ProFeatureGate, { ProBadge, hasProAccess } from '../components/ProFeatureGate';
 import VoucherDetailModal from '../components/VoucherDetailModal';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
@@ -196,7 +198,7 @@ const Dashboard = () => {
     if (['CashBank', 'Customers', 'Vendors', 'Fiscal', 'Journal', 'TrialBalance'].includes(tabId)) {
       setIsTreasuryOpen(true);
     }
-    if (['Analytics', 'BalanceSheet', 'CashFlow'].includes(tabId)) {
+    if (['Analytics', 'BalanceSheet', 'CashFlow', 'Budget'].includes(tabId)) {
       setIsReportsOpen(true);
     }
     setActiveTab(tabId);
@@ -245,6 +247,7 @@ const Dashboard = () => {
     { id: 'Analytics', label: 'Profit & Loss (P&L)' },
     { id: 'BalanceSheet', label: 'Balance Sheet' },
     { id: 'CashFlow', label: 'Cash Flow Statement' },
+    { id: 'Budget', label: 'Monthly Budgets', pro: true },
   ];
 
   const theme = {
@@ -306,7 +309,7 @@ const Dashboard = () => {
             <button
               onClick={() => setIsReportsOpen(!isReportsOpen)}
               className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${
-                isReportsOpen || ['Analytics', 'BalanceSheet', 'CashFlow'].includes(activeTab)
+                isReportsOpen || ['Analytics', 'BalanceSheet', 'CashFlow', 'Budget'].includes(activeTab)
                   ? isDarkMode
                     ? 'text-white'
                     : 'text-blue-600'
@@ -326,11 +329,18 @@ const Dashboard = () => {
                   <button
                     key={mod.id}
                     onClick={() => setActiveTab(mod.id)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                    className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-between gap-2 ${
                       activeTab === mod.id ? 'text-blue-500 bg-blue-500/5' : 'text-slate-500 hover:text-slate-400'
                     }`}
                   >
-                    {mod.label}
+                    <span className="truncate">{mod.label}</span>
+                    {mod.pro && (
+                      <ProBadge
+                        locked={!hasProAccess(user)}
+                        label="PRO"
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
                   </button>
                 ))}
               </div>
@@ -883,6 +893,26 @@ const Dashboard = () => {
           {activeTab === 'CashFlow' && (
             <CashFlowStatement isDarkMode={isDarkMode} balancesHidden={balancesHidden} />
           )}
+          {activeTab === 'Budget' && (
+            <ProFeatureGate
+              user={user}
+              isDarkMode={isDarkMode}
+              title="Monthly Expense Budgets & Overspend Insights"
+              description="Plan next month's expense limits, see excess overspending at a glance, get live header & journal alerts, and export monthly or YTD variance sheets."
+              highlights={[
+                'Plan next month side-by-side against last month’s budget & actual excess',
+                '1-click Copy Previous Month Budget or Seed from Last Month’s Actuals',
+                'Soft advisory Gate 7 check inside General Journal Validate (never blocks real postings)',
+                'Live Header Alerts when categories hit 80% or go over budget + Excel (.xlsx) export',
+              ]}
+            >
+              <BudgetPlanning
+                isDarkMode={isDarkMode}
+                balancesHidden={balancesHidden}
+                onBudgetChanged={fetchAlerts}
+              />
+            </ProFeatureGate>
+          )}
           {activeTab === 'TrialBalance' && <TrialBalance isDarkMode={isDarkMode} balancesHidden={balancesHidden} />}
           {activeTab === 'Settings' && (
             <SettingsAndCOA
@@ -899,7 +929,7 @@ const Dashboard = () => {
             />
           )}
 
-          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'BalanceSheet', 'CashFlow', 'TrialBalance', 'Settings', 'SuperAdmin'].includes(activeTab) && (
+          {!['Overview', 'CashBank', 'BankReport', 'BankTrans', 'Customers', 'Vendors', 'Journal', 'Fiscal', 'LedgerCal', 'Analytics', 'BalanceSheet', 'CashFlow', 'Budget', 'TrialBalance', 'Settings', 'SuperAdmin'].includes(activeTab) && (
             <div className={`bg-slate-900/10 border-2 border-dashed ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} rounded-[2rem] p-20 flex flex-col items-center text-center`}>
               <Shield size={40} className="text-blue-500/20 mb-4" />
               <h3 className={`text-xs font-black uppercase tracking-[0.4em] ${theme.subText}`}>Initializing {activeTab} Module...</h3>

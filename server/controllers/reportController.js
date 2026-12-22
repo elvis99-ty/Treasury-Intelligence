@@ -1,6 +1,8 @@
 import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import FiscalYear from '../models/FiscalYear.js';
+import Budget from '../models/Budget.js';
+import { computePeriodActuals } from './budgetController.js';
 
 // 1. MONTHLY & YEAR-TO-DATE PROFIT & LOSS (INCOME STATEMENT) + 12-MONTH TREND
 export const getProfitAndLoss = async (req, res) => {
@@ -1329,6 +1331,63 @@ export const getHeaderAlerts = async (req, res) => {
         targetTab: 'CashBank',
         actionLabel: 'Check Banks',
       });
+    }
+
+    // 7. V2 Pro Monthly Expense Budget Overspend / Near-Limit Alerts
+    const hasProBudgetAccess =
+      req.user.role === 'superadmin' || req.user.plan === 'pro' || req.user.plan === 'beta';
+    if (hasProBudgetAccess) {
+      const currentBudget = await Budget.findOne({
+        user: userId,
+        fiscalYear: currentYear,
+        month: currentMonth,
+      }).lean();
+
+      if (currentBudget && Array.isArray(currentBudget.lines) && currentBudget.lines.length > 0) {
+        const startOfMonth = new Date(Date.UTC(currentYear, currentMonth - 1, 1, 0, 0, 0, 0));
+        const endOfMonth = new Date(Date.UTC(currentYear, currentMonth, 0, 23, 59, 59, 999));
+        const mtdActuals = await computePeriodActuals(userId, startOfMonth, endOfMonth);
+
+        let overCount = 0;
+        let totalExcess = 0;
+        let nearCount = 0;
+        const overNames = [];
+
+        for (const l of currentBudget.lines) {
+          const cap = Number(l.budgetedAmount) || 0;
+          if (cap <= 0) continue;
+          const spent = Number(mtdActuals.expenseByCode.get(String(l.accountCode))) || 0;
+          const pct = (spent / cap) * 100;
+          if (spent > cap + 0.005) {
+            overCount++;
+            totalExcess += spent - cap;
+            overNames.push(l.accountName);
+          } else if (pct >= 80) {
+            nearCount++;
+          }
+        }
+
+        if (overCount > 0) {
+          alerts.push({
+            id: 'budget-overspend',
+            severity: 'warning',
+            title: `${overCount} Expense Categor${overCount > 1 ? 'ies' : 'y'} Over Monthly Budget`,
+            message: `${overNames.slice(0, 2).join(', ')}${overNames.length > 2 ? ` +${overNames.length - 2} more` : ''} — excess overspend of`,
+            amount: Math.round(totalExcess * 100) / 100,
+            targetTab: 'Budget',
+            actionLabel: 'Review Budget',
+          });
+        } else if (nearCount > 0) {
+          alerts.push({
+            id: 'budget-near-limit',
+            severity: 'info',
+            title: `${nearCount} Budget Categor${nearCount > 1 ? 'ies' : 'y'} Near Monthly Limit (≥ 80%)`,
+            message: 'Review your monthly expense pacing before the period closes.',
+            targetTab: 'Budget',
+            actionLabel: 'Open Budget',
+          });
+        }
+      }
     }
 
     res.status(200).json({

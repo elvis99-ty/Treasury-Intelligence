@@ -1,6 +1,8 @@
 import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import User from '../models/User.js';
+import Budget from '../models/Budget.js';
+import { computePeriodActuals } from './budgetController.js';
 import { assertPostingAllowed, resolveFiscalCoordinates } from '../utils/fiscalService.js';
 
 // Helper to apply balance impact according to standard accounting rules
@@ -461,26 +463,95 @@ export const validateJournalEntry = async (req, res) => {
     }
 
     // 6. BANK LIQUIDITY WARNING (Non-blocking advisory if a bank account would go below ₦0)
+    const liquidityWarnings = [];
     for (const { account, delta } of bankNetDeltas.values()) {
       const projected = (Number(account.balance) || 0) + delta;
       if (delta < 0 && projected < -0.005) {
-        warnings.push(
-          `${account.accountCode} (${account.accountName}) will drop below ₦0.00 after posting (projected balance: -₦${Math.abs(projected).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
-        );
+        const w = `${account.accountCode} (${account.accountName}) will drop below ₦0.00 after posting (projected balance: -₦${Math.abs(projected).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`;
+        liquidityWarnings.push(w);
+        warnings.push(w);
       }
     }
 
     checks.push({
       id: 'bank-liquidity',
       label: 'Bank Liquidity Check',
-      status: warnings.length > 0 ? 'warning' : 'pass',
+      status: liquidityWarnings.length > 0 ? 'warning' : 'pass',
       detail:
-        warnings.length > 0
-          ? warnings[0]
+        liquidityWarnings.length > 0
+          ? liquidityWarnings[0]
           : bankNetDeltas.size > 0
           ? 'All affected bank accounts maintain sufficient positive balance.'
           : 'No bank cash accounts affected by this voucher.',
     });
+
+    // 7. MONTHLY EXPENSE BUDGET ADVISORY (V2 Pro / Beta / SuperAdmin — Non-blocking soft warning)
+    const hasProBudgetAccess =
+      req.user.role === 'superadmin' || req.user.plan === 'pro' || req.user.plan === 'beta';
+
+    if (hasProBudgetAccess && !Number.isNaN(new Date(headerDate).getTime())) {
+      const targetDt = new Date(headerDate);
+      const bYear = targetDt.getFullYear();
+      const bMonth = targetDt.getMonth() + 1;
+
+      // Aggregate net expense impact of this draft voucher by accountCode
+      const draftExpenseByCode = new Map();
+      for (const l of linesToCheck || []) {
+        const debit = Number(l.debit) || 0;
+        const credit = Number(l.credit) || 0;
+        const pAcc = lookupAcc(l.account, l.accountCode);
+        if (pAcc && (pAcc.category === 'Expense' || String(pAcc.accountCode).startsWith('5'))) {
+          const code = String(pAcc.accountCode);
+          draftExpenseByCode.set(code, (draftExpenseByCode.get(code) || 0) + (debit - credit));
+        }
+        if (l.offsetAccount || l.offsetAccountCode) {
+          const oAcc = lookupAcc(l.offsetAccount, l.offsetAccountCode);
+          if (oAcc && (oAcc.category === 'Expense' || String(oAcc.accountCode).startsWith('5'))) {
+            const code = String(oAcc.accountCode);
+            draftExpenseByCode.set(code, (draftExpenseByCode.get(code) || 0) + (credit - debit));
+          }
+        }
+      }
+
+      if (draftExpenseByCode.size > 0) {
+        const monthBudget = await Budget.findOne({ user: userId, fiscalYear: bYear, month: bMonth }).lean();
+        if (monthBudget && Array.isArray(monthBudget.lines) && monthBudget.lines.length > 0) {
+          const startOfMonth = new Date(Date.UTC(bYear, bMonth - 1, 1, 0, 0, 0, 0));
+          const endOfMonth = new Date(Date.UTC(bYear, bMonth, 0, 23, 59, 59, 999));
+          const mtdActuals = await computePeriodActuals(userId, startOfMonth, endOfMonth);
+          const budgetLineMap = new Map(monthBudget.lines.map((bl) => [String(bl.accountCode), bl]));
+
+          const budgetWarnings = [];
+          for (const [code, draftDelta] of draftExpenseByCode.entries()) {
+            if (draftDelta <= 0) continue;
+            const bLine = budgetLineMap.get(code);
+            const cap = Number(bLine?.budgetedAmount) || 0;
+            if (cap <= 0) continue;
+
+            const currentMtd = Number(mtdActuals.expenseByCode.get(code)) || 0;
+            const projected = Math.round((currentMtd + draftDelta) * 100) / 100;
+            if (projected > cap + 0.005) {
+              const excess = Math.round((projected - cap) * 100) / 100;
+              const accName = bLine.accountName || accByCode.get(code)?.accountName || code;
+              const msg = `${accName} (${code}): Approved ₦${cap.toLocaleString('en-NG', { minimumFractionDigits: 2 })} — posting brings spend to ₦${projected.toLocaleString('en-NG', { minimumFractionDigits: 2 })} (+₦${excess.toLocaleString('en-NG', { minimumFractionDigits: 2 })} over budget).`;
+              budgetWarnings.push(msg);
+              warnings.push(msg);
+            }
+          }
+
+          checks.push({
+            id: 'budget-control',
+            label: 'Monthly Budget Control (Advisory)',
+            status: budgetWarnings.length > 0 ? 'warning' : 'pass',
+            detail:
+              budgetWarnings.length > 0
+                ? budgetWarnings[0]
+                : 'All expense lines stay within your monthly approved budget caps.',
+            issues: budgetWarnings.length > 0 ? budgetWarnings : undefined,
+          });
+        }
+      }
+    }
 
     const passed = errors.length === 0;
 
