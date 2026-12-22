@@ -71,20 +71,21 @@ function App() {
     verifyNodeStatus();
   }, [location.pathname]); 
 
-  // Initializing Terminal View
+  const isTreasuryView = location.pathname.startsWith('/dashboard');
+
+  // Initializing View
   if (isVerifying) {
     return (
       <LoadingScreen
         message="Verifying Session..."
         submessage="Loading your Treasury Intelligence workspace..."
+        isDarkMode={isTreasuryView}
       />
     );
   }
 
-  const isTreasuryView = location.pathname.startsWith('/dashboard');
-
   return (
-    <div className="min-h-screen bg-slate-950 selection:bg-blue-500/30">
+    <div className={`min-h-screen selection:bg-blue-500/20 ${isTreasuryView ? 'bg-slate-950' : 'bg-white'}`}>
       {/* Hide Navbar only when inside the Dashboard layout */}
       {!isTreasuryView && <Navbar />}
       
