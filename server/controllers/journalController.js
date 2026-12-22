@@ -524,16 +524,23 @@ export const executeBankTransfer = async (req, res) => {
     let totalDebit = numAmount;
     let totalCredit = 0;
 
-    // Optional transfer fee / NIP charge
+    // Optional transfer fee / NIP charge (uses standard system account 510100 first)
     if (numFee > 0) {
-      let feeAccount = await Account.findOne({
-        user: userId,
-        $or: [
-          { accountName: /Bank Charge/i },
-          { accountCode: '500003' }, // Tech/Operational expenses
-          { category: 'Expense' },
-        ],
-      });
+      let feeAccount =
+        (await Account.findOne({ user: userId, accountCode: '510100' })) ||
+        (await Account.findOne({ user: userId, accountName: /Bank Charge/i })) ||
+        (await Account.findOne({ user: userId, category: 'Expense' }));
+
+      if (!feeAccount) {
+        feeAccount = await Account.create({
+          user: userId,
+          accountCode: '510100',
+          accountName: 'Bank Charges & Transfer Fees',
+          category: 'Expense',
+          balance: 0,
+          isSystemAccount: true,
+        });
+      }
 
       if (feeAccount) {
         lines.push({

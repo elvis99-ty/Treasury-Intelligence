@@ -164,6 +164,21 @@ export const completeOnboarding = async (req, res) => {
       });
     }
 
+    // Standard IFRS/GAAP System Expense Account for Bank Fees, NIP Charges, Stamp Duties & SMS Alerts
+    const hasBankCharges = formattedAccounts.some(
+      (a) => a.accountCode === '510100' || /bank charge/i.test(a.accountName || '')
+    );
+    if (!hasBankCharges) {
+      formattedAccounts.push({
+        user: userId,
+        accountName: 'Bank Charges & Transfer Fees',
+        accountCode: '510100',
+        balance: 0,
+        category: 'Expense',
+        isSystemAccount: true,
+      });
+    }
+
     await Account.insertMany(formattedAccounts);
 
     // --- 3. FINALIZE USER STATE IN MONGODB (PRIMARY) ---

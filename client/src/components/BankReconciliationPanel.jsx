@@ -266,12 +266,20 @@ const BankReconciliationPanel = ({
     });
   };
 
+  const defaultBankChargeAccountId = useMemo(() => {
+    const exact = expenseAccounts.find(
+      (a) => a.accountCode === '510100' || /bank charge/i.test(a.accountName || '')
+    );
+    return exact?._id || expenseAccounts[0]?._id || '';
+  }, [expenseAccounts]);
+
   const openAdjustmentModal = () => {
     // Auto-suggest type & absolute difference amount when there is a non-zero difference
     const suggestedType = stats.difference !== null && stats.difference > 0 ? 'interest' : 'charge';
     setAdjType(suggestedType);
-    const list = suggestedType === 'charge' ? expenseAccounts : revenueAccounts;
-    setAdjOffsetAccountId(list[0]?._id || '');
+    setAdjOffsetAccountId(
+      suggestedType === 'charge' ? defaultBankChargeAccountId : (revenueAccounts[0]?._id || '')
+    );
     setAdjAmount(
       stats.difference !== null && Math.abs(stats.difference) >= 0.01
         ? String(Math.abs(stats.difference))
@@ -781,7 +789,7 @@ const BankReconciliationPanel = ({
                   type="button"
                   onClick={() => {
                     setAdjType('charge');
-                    setAdjOffsetAccountId(expenseAccounts[0]?._id || '');
+                    setAdjOffsetAccountId(defaultBankChargeAccountId);
                   }}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
                     adjType === 'charge' ? 'bg-blue-600 border-blue-500 text-white' : btnSecondary
