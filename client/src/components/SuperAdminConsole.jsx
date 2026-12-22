@@ -698,21 +698,21 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                       <td className="px-5 py-4">
                         <div className="flex flex-wrap gap-1.5">
                           {u.isSuspended ? (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-500/10 text-rose-500 border border-slate-500/20">
                               Suspended
                             </span>
                           ) : u.isVerified ? (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                               Verified
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-500/10 text-amber-500 border border-slate-500/20">
                               Pending OTP
                             </span>
                           )}
 
                           {u.isOnboarded ? (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/10 text-blue-400">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/10 text-slate-400">
                               Onboarded
                             </span>
                           ) : (
@@ -722,7 +722,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                           )}
 
                           {u.systemLock && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-500/10 text-amber-500">
                               <Lock size={10} /> Locked
                             </span>
                           )}
@@ -744,8 +744,8 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                           <span
                             className={`px-2 py-0.5 rounded-md border ${
                               isDarkMode
-                                ? 'bg-slate-950 border-slate-800 text-emerald-400'
-                                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                ? 'bg-slate-950 border-slate-800 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
                             }`}
                           >
                             {u.postedVoucherCount} Posted
@@ -754,8 +754,8 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                             <span
                               className={`px-2 py-0.5 rounded-md border ${
                                 isDarkMode
-                                  ? 'bg-slate-950 border-slate-800 text-amber-400'
-                                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                                  ? 'bg-slate-950 border-slate-800 text-slate-400'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600'
                               }`}
                             >
                               {u.draftVoucherCount} Draft
@@ -798,7 +798,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                             title={u.systemLock ? 'Unlock ledger postings' : 'Lock ledger postings'}
                             className={`p-1.5 rounded-lg border transition-all ${
                               u.systemLock
-                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-400 hover:bg-amber-500/25'
+                                ? 'border-amber-500/40 bg-slate-500/10 text-amber-500 hover:bg-amber-500/25'
                                 : isDarkMode
                                 ? 'border-slate-800 bg-slate-950 text-slate-400 hover:text-amber-400 hover:border-amber-500/40'
                                 : 'border-slate-200 bg-white text-slate-500 hover:text-amber-600'
@@ -815,8 +815,8 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                                 title={u.isSuspended ? 'Reactivate user' : 'Suspend user'}
                                 className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all ${
                                   u.isSuspended
-                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
-                                    : 'border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+                                    ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-rose-500/40 hover:text-rose-400'
                                 }`}
                               >
                                 {u.isSuspended ? (

@@ -539,7 +539,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             <Settings size={13} />
             <span>Master Configuration • Accounting Structure</span>
           </div>
@@ -703,7 +703,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                   className={`flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-bold ${ui.btnSecondary}`}
                   title="Export Chart of Accounts (.xlsx)"
                 >
-                  <FileSpreadsheet size={14} className="text-emerald-500" />
+                  <FileSpreadsheet size={14} className="text-slate-400" />
                   <span>Excel</span>
                 </button>
 
@@ -752,7 +752,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                             isArchived ? 'opacity-55' : ''
                           }`}
                         >
-                          <td className="px-4 py-3 font-mono font-bold text-blue-400 whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono font-semibold text-slate-400 whitespace-nowrap">
                             {acc.accountCode}
                           </td>
 
@@ -837,7 +837,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                                 className={`p-1.5 rounded-lg border transition-all ${ui.btnSecondary}`}
                                 title="Rename account"
                               >
-                                <Pencil size={13} className="text-blue-400" />
+                                <Pencil size={13} className="text-slate-400" />
                               </button>
 
                               {!acc.isSystemAccount && (
@@ -855,9 +855,9 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                                   }
                                 >
                                   {isArchived ? (
-                                    <RotateCcw size={13} className="text-emerald-400" />
+                                    <RotateCcw size={13} className="text-slate-400" />
                                   ) : (
-                                    <Archive size={13} className="text-amber-400" />
+                                    <Archive size={13} className="text-slate-400" />
                                   )}
                                 </button>
                               )}
@@ -869,7 +869,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
                                   className={`p-1.5 rounded-lg border transition-all ${ui.btnSecondary} hover:border-rose-500/50`}
                                   title="Permanently delete (only allowed if never used in a journal)"
                                 >
-                                  <Trash2 size={13} className="text-rose-400" />
+                                  <Trash2 size={13} className="text-slate-400" />
                                 </button>
                               )}
                             </div>
@@ -901,7 +901,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
           {/* Profile & Fiscal Preferences */}
           <div className={`lg:col-span-7 p-6 rounded-2xl border space-y-5 ${ui.card}`}>
             <div className="flex items-center gap-3 pb-4 border-b border-slate-500/15">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-slate-500/10 text-slate-400 flex items-center justify-center">
                 <UserIcon size={20} />
               </div>
               <div>
@@ -1077,7 +1077,7 @@ const SettingsAndCOA = ({ isDarkMode = true, balancesHidden = false, onUserUpdat
           >
             <div className={`p-6 border-b flex items-center justify-between ${ui.border}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-600/15 text-blue-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-500/10 text-slate-400 flex items-center justify-center">
                   <Plus size={20} />
                 </div>
                 <div>

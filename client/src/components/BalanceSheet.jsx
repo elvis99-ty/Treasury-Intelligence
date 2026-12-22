@@ -150,7 +150,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
             visible.map((acc) => (
               <div key={acc.id || acc.code} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-[10px] font-bold text-blue-400 shrink-0">{acc.code}</span>
+                  <span className="font-mono text-[10px] font-semibold text-slate-400 shrink-0">{acc.code}</span>
                   <span className="font-medium truncate">{acc.name}</span>
                 </div>
                 <span className="font-mono font-bold shrink-0">{formatNaira(acc.balance, balancesHidden)}</span>
@@ -171,7 +171,7 @@ const BalanceSheet = ({ isDarkMode = true, balancesHidden = false }) => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             <Scale size={13} />
             <span>Financial Statement • IAS 1 / GAAP</span>
           </div>

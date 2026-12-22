@@ -239,7 +239,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             <Scale size={13} />
             <span>General Ledger • Equilibrium Proof</span>
           </div>
@@ -300,23 +300,23 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
           {/* KPI Equilibrium Strip */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className={`p-4 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Total Debit</p>
-              <p className={`text-xl font-black font-mono mt-1 text-emerald-400`}>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Total Debit</p>
+              <p className={`text-xl font-bold font-mono mt-1`}>
                 {formatNaira(data.totals.totalDebit, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>Assets &amp; Expenses</p>
             </div>
 
             <div className={`p-4 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">Total Credit</p>
-              <p className={`text-xl font-black font-mono mt-1 text-amber-400`}>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Total Credit</p>
+              <p className={`text-xl font-bold font-mono mt-1`}>
                 {formatNaira(data.totals.totalCredit, balancesHidden)}
               </p>
               <p className={`text-[10px] mt-1 ${ui.subText}`}>Liabilities, Equity &amp; Revenue</p>
             </div>
 
             <div className={`p-4 rounded-2xl border ${ui.card}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">Net Value (Dr − Cr)</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Net Value (Dr − Cr)</p>
               <p
                 className={`text-xl font-black font-mono mt-1 ${
                   data.totals.isBalanced ? 'text-emerald-400' : 'text-rose-400'
@@ -373,7 +373,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                   onClick={() => setHideZeroRows((v) => !v)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
                     hideZeroRows
-                      ? 'bg-blue-600/15 border-blue-500/40 text-blue-400'
+                      ? 'bg-blue-600 border-blue-600 text-white'
                       : ui.btnSecondary
                   }`}
                 >
@@ -430,7 +430,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                           onClick={() => openAccountStatement(row)}
                           className={`border-b last:border-0 cursor-pointer transition-colors group ${ui.td} ${ui.hover}`}
                         >
-                          <td className="px-4 py-3 font-mono text-blue-400 font-bold whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono text-slate-400 font-semibold whitespace-nowrap">
                             {row.accountCode}
                           </td>
                           <td className="px-4 py-3 font-semibold">{row.accountName}</td>
@@ -452,20 +452,20 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                             </td>
                           )}
 
-                          <td className="px-4 py-3 font-mono text-right font-medium text-emerald-400 whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono text-right font-medium whitespace-nowrap">
                             {displayDebit > 0 ? formatNaira(displayDebit, balancesHidden) : '—'}
                           </td>
 
-                          <td className="px-4 py-3 font-mono text-right font-medium text-amber-400 whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono text-right font-medium whitespace-nowrap">
                             {displayCredit > 0 ? formatNaira(displayCredit, balancesHidden) : '—'}
                           </td>
 
                           <td
                             className={`px-4 py-3 font-mono text-right font-bold whitespace-nowrap ${
                               closingNet > 0.005
-                                ? 'text-blue-400'
+                                ? ''
                                 : closingNet < -0.005
-                                ? 'text-rose-400'
+                                ? 'text-slate-400'
                                 : ui.subText
                             }`}
                           >
@@ -473,7 +473,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                           </td>
 
                           <td className="px-2 py-3 text-center opacity-0 group-hover:opacity-100 transition-opacity">
-                            <ChevronRight size={14} className="text-blue-400 mx-auto" />
+                            <ChevronRight size={14} className="text-slate-400 mx-auto" />
                           </td>
                         </tr>
                       );
@@ -488,7 +488,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                         : 'border-blue-500 bg-slate-100 text-slate-900'
                     }`}
                   >
-                    <td colSpan={3} className="px-4 py-4 text-xs uppercase tracking-widest text-blue-400">
+                    <td colSpan={3} className="px-4 py-4 text-xs uppercase tracking-widest text-slate-400">
                       {isFiltered ? `Filtered Subtotal (${filteredRows.length} accounts)` : 'Total General Ledger Balance'}
                     </td>
 
@@ -498,14 +498,14 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                       </td>
                     )}
 
-                    <td className="px-4 py-4 font-mono text-right text-sm text-emerald-400">
+                    <td className="px-4 py-4 font-mono text-right text-sm">
                       {formatNaira(
                         viewMode === 'net' ? visibleTotals.debit : visibleTotals.periodDebit,
                         balancesHidden
                       )}
                     </td>
 
-                    <td className="px-4 py-4 font-mono text-right text-sm text-amber-400">
+                    <td className="px-4 py-4 font-mono text-right text-sm">
                       {formatNaira(
                         viewMode === 'net' ? visibleTotals.credit : visibleTotals.periodCredit,
                         balancesHidden
@@ -514,7 +514,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
 
                     <td
                       className={`px-4 py-4 font-mono text-right text-sm ${
-                        Math.abs(visibleTotals.net) < 0.01 ? 'text-emerald-400' : 'text-blue-400'
+                        Math.abs(visibleTotals.net) < 0.01 ? 'text-emerald-500' : ''
                       }`}
                     >
                       {formatNaira(visibleTotals.net, balancesHidden)}
@@ -545,7 +545,7 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
             <div className={`px-6 py-5 border-b flex items-start justify-between gap-4 ${ui.border}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-black text-blue-400">
+                  <span className="font-mono text-xs font-semibold text-slate-400">
                     {selectedAccount.accountCode}
                   </span>
                   <span
@@ -604,14 +604,14 @@ const TrialBalance = ({ isDarkMode = true, balancesHidden = false }) => {
                               month: 'short',
                             })}
                           </td>
-                          <td className="px-3 py-2.5 font-mono font-bold text-blue-400 whitespace-nowrap">
+                          <td className="px-3 py-2.5 font-mono font-semibold text-slate-400 whitespace-nowrap">
                             {line.batchId || line.voucherNumber}
                           </td>
                           <td className="px-3 py-2.5">{line.description}</td>
-                          <td className="px-3 py-2.5 font-mono text-right text-emerald-400 whitespace-nowrap">
+                          <td className="px-3 py-2.5 font-mono text-right whitespace-nowrap">
                             {line.debit > 0 ? formatNaira(line.debit, balancesHidden) : '—'}
                           </td>
-                          <td className="px-3 py-2.5 font-mono text-right text-amber-400 whitespace-nowrap">
+                          <td className="px-3 py-2.5 font-mono text-right whitespace-nowrap">
                             {line.credit > 0 ? formatNaira(line.credit, balancesHidden) : '—'}
                           </td>
                         </tr>

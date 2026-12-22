@@ -448,16 +448,16 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
           <ChevronRight size={12} />
           <span>Cash and bank management</span>
           <ChevronRight size={12} />
-          <span className="text-blue-500 font-bold">Bank accounts</span>
+          <span className="font-semibold">Bank accounts</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
           <div>
             <h1 className="text-2xl font-black uppercase tracking-tight flex items-center gap-3">
-              <Landmark className="text-blue-500" size={26} />
+              <Landmark className="text-slate-400" size={26} />
               Cash and Bank Management
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Entity: <span className="font-bold text-blue-400">TI (Treasury Intelligence)</span> · Currency: <span className="font-bold text-emerald-400">NGN</span> · Real-time liquidity across all registered commercial &amp; neobank nodes.
+              Entity: <span className="font-semibold">TI (Treasury Intelligence)</span> · Currency: <span className="font-semibold">NGN</span> · Real-time liquidity across all registered commercial &amp; neobank nodes.
             </p>
           </div>
 
@@ -489,7 +489,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
             <button
               onClick={exportBanksToExcel}
               className={`px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border flex items-center gap-1.5 transition-all ${
-                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-emerald-400' : 'border-slate-200 hover:bg-slate-100 text-emerald-600'
+                isDarkMode ? 'border-slate-800 hover:bg-slate-900 text-slate-300' : 'border-slate-200 hover:bg-slate-100 text-slate-700'
               }`}
               title="Download Excel Position"
             >
@@ -733,19 +733,19 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                     key={bank._id}
                     onClick={() => openStatementDrawer(bank)}
                     className={`transition-colors cursor-pointer group ${
-                      isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-blue-50/40'
+                      isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'
                     }`}
                     title="Click to inspect bank statement"
                   >
                     {/* Code */}
-                    <td className="py-3.5 px-5 font-mono font-bold text-blue-400">
+                    <td className="py-3.5 px-5 font-mono font-semibold text-slate-400">
                       {bank.accountCode}
                     </td>
 
                     {/* Name */}
                     <td className="py-3.5 px-5 font-bold">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 shrink-0">
                           <Landmark size={14} />
                         </div>
                         <span className="tracking-tight text-sm">{bank.accountName}</span>
@@ -793,7 +793,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                             openTransferModal(bank._id, '');
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
-                            isDarkMode ? 'border-slate-800 hover:border-blue-500 hover:text-blue-400 text-slate-300' : 'border-slate-200 hover:border-blue-600 hover:text-blue-600 text-slate-700'
+                            isDarkMode ? 'border-slate-800 hover:border-slate-600 hover:text-white text-slate-300' : 'border-slate-200 hover:border-slate-400 hover:text-slate-900 text-slate-700'
                           }`}
                           title="Transfer Out from this Bank"
                         >
@@ -939,7 +939,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                         {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-[11px] whitespace-nowrap">
-                        <span className="text-blue-500 font-semibold group-hover:underline">{tx.voucherNumber}</span>
+                        <span className="font-semibold group-hover:text-blue-500 group-hover:underline">{tx.voucherNumber}</span>
                         <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
                           {tx.journalType}
                         </span>
@@ -951,10 +951,10 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                         <p className="font-medium truncate max-w-xs">{tx.description}</p>
                         <p className="text-[10px] text-slate-500 truncate max-w-xs">{tx.counterparty}</p>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-500 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold whitespace-nowrap">
                         {tx.debit > 0 ? formatNaira(tx.debit) : '—'}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-rose-500 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold whitespace-nowrap">
                         {tx.credit > 0 ? formatNaira(tx.credit) : '—'}
                       </td>
                     </tr>
@@ -999,7 +999,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
             {/* Modal Header */}
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-600/20 text-blue-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-slate-500/10 text-slate-400 flex items-center justify-center">
                   <ArrowRightLeft size={20} />
                 </div>
                 <div>
@@ -1022,7 +1022,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                 <div className={`p-4 rounded-xl text-xs font-bold flex items-center gap-2 border ${
                   transferMessage.type === 'error'
                     ? 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {transferMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
                   <span>{transferMessage.text}</span>
@@ -1096,7 +1096,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                     placeholder="0.00"
                     required
                     className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800 text-emerald-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-emerald-600 focus:border-blue-600'
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                     }`}
                   />
                   {/* Quick percentage chips */}
@@ -1179,8 +1179,8 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
 
               {/* LIVE SIMULATION BOX */}
               {selectedSource && selectedDest && transferNum > 0 && (
-                <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-blue-950/20 border-blue-900/40 text-blue-200' : 'bg-blue-50 border-blue-200 text-blue-900'}`}>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-blue-400 mb-2">
+                <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-slate-900/80 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-900'}`}>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
                     Live Impact Simulation
                   </p>
                   <div className="flex items-center justify-between text-xs font-mono">
@@ -1261,7 +1261,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
             <form onSubmit={handleCreateBank} className="p-6 space-y-4">
               {newBankMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border ${
-                  newBankMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  newBankMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {newBankMessage.text}
                 </div>
@@ -1296,7 +1296,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                   onChange={(e) => setNewBankBalance(e.target.value)}
                   placeholder="Enter starting balance (> 0.00)"
                   className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                    isDarkMode ? 'bg-slate-900 border-slate-800 text-emerald-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-emerald-600 focus:border-blue-600'
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                   }`}
                 />
                 <p className="text-[10px] text-slate-500 mt-1">
@@ -1337,7 +1337,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
             <div className={`p-6 border-b flex items-center justify-between shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-400">
+                  <span className="font-mono text-xs font-semibold text-slate-400">
                     [{statementDrawerAccount.accountCode}]
                   </span>
                   <h3 className="text-base font-black uppercase tracking-tight">
@@ -1412,14 +1412,14 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                           <td className="py-2.5 text-slate-400">
                             {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
                           </td>
-                          <td className="py-2.5 text-blue-500 font-semibold hover:underline">{tx.voucherNumber}</td>
+                          <td className="py-2.5 font-semibold hover:text-blue-500 hover:underline">{tx.voucherNumber}</td>
                           <td className="py-2.5 font-sans text-xs max-w-[160px] truncate">
                             {tx.description}
                           </td>
-                          <td className="py-2.5 text-right text-emerald-500 font-semibold">
+                          <td className="py-2.5 text-right font-semibold">
                             {tx.debit > 0 ? formatNaira(tx.debit, 0) : '—'}
                           </td>
-                          <td className="py-2.5 text-right text-rose-500 font-semibold">
+                          <td className="py-2.5 text-right font-semibold">
                             {tx.credit > 0 ? formatNaira(tx.credit, 0) : '—'}
                           </td>
                           <td className="py-2.5 text-right font-semibold">

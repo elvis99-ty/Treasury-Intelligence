@@ -634,7 +634,7 @@ const BankReconciliationPanel = ({
                               e.stopPropagation();
                               onOpenVoucher?.(item.entryId);
                             }}
-                            className="text-blue-500 font-semibold hover:underline"
+                            className="font-semibold hover:text-blue-500 hover:underline"
                             title="Inspect double-entry voucher"
                           >
                             {item.voucherNumber}
@@ -647,10 +647,10 @@ const BankReconciliationPanel = ({
                             {item.counterpartyName}
                           </p>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-500 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono font-semibold whitespace-nowrap">
                           {item.debit > 0 ? formatNaira(item.debit) : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-rose-500 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono font-semibold whitespace-nowrap">
                           {item.credit > 0 ? formatNaira(item.credit) : '—'}
                         </td>
                       </tr>
@@ -726,7 +726,7 @@ const BankReconciliationPanel = ({
                         year: 'numeric',
                       })}
                       {idx === 0 && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 text-[9px] font-bold uppercase">
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-500/10 text-slate-400 text-[9px] font-bold uppercase">
                           Latest
                         </span>
                       )}

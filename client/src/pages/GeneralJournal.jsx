@@ -893,8 +893,8 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
     headerRow: isDarkMode ? "bg-slate-950/70 text-slate-400" : "bg-slate-50 text-slate-500",
     rowHover: isDarkMode ? "hover:bg-slate-800/50" : "hover:bg-slate-50",
     rowSelected: isDarkMode
-      ? "bg-blue-500/10 border-l-2 border-l-blue-500"
-      : "bg-blue-50/80 border-l-2 border-l-blue-600",
+      ? "bg-slate-800/70 border-l-2 border-l-blue-500"
+      : "bg-slate-100 border-l-2 border-l-blue-600",
     input: isDarkMode
       ? "bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-600 focus:border-blue-500"
       : "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-blue-500",
@@ -941,7 +941,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
               <Layers size={13} />
               <span>General Ledger • Double-Entry Core</span>
             </div>
@@ -982,7 +982,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all disabled:opacity-35 disabled:cursor-not-allowed ${ui.btnSecondary}`}
               title="Delete selected draft batch"
             >
-              <Trash2 size={14} className="text-rose-500" />
+              <Trash2 size={14} className="text-slate-400" />
               <span>Delete</span>
             </button>
 
@@ -991,7 +991,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${ui.btnSecondary}`}
               title="Export register to Excel (.xlsx)"
             >
-              <FileSpreadsheet size={14} className="text-emerald-500" />
+              <FileSpreadsheet size={14} className="text-slate-400" />
               <span>Excel</span>
             </button>
 
@@ -1008,7 +1008,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className={`p-4 rounded-2xl border ${ui.card}`}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">Draft Batches</p>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Draft Batches</p>
             <div className="flex items-baseline justify-between mt-1">
               <p className={`text-2xl font-black ${ui.title}`}>{draftCount}</p>
               <span className={`text-[11px] ${ui.subText}`}>Unposted / Editable</span>
@@ -1016,7 +1016,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           </div>
 
           <div className={`p-4 rounded-2xl border ${ui.card}`}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Posted Vouchers</p>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Posted Vouchers</p>
             <div className="flex items-baseline justify-between mt-1">
               <p className={`text-2xl font-black ${ui.title}`}>{postedCount}</p>
               <span className={`text-[11px] ${ui.subText}`}>Sealed in Ledger</span>
@@ -1024,7 +1024,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           </div>
 
           <div className={`p-4 rounded-2xl border ${ui.card}`}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">Posted Volume</p>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Posted Volume</p>
             <div className="flex items-baseline justify-between mt-1">
               <p className={`text-2xl font-black font-mono ${ui.title}`}>
                 {formatCurrency(totalPostedVolume, balancesHidden)}
@@ -1107,14 +1107,14 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
               <tbody>
                 {/* Inline New Batch Row */}
                 {isCreatingNew && (
-                  <tr className={`border-b ${ui.border} ${isDarkMode ? "bg-blue-500/10" : "bg-blue-50"}`}>
+                  <tr className={`border-b ${ui.border} ${isDarkMode ? "bg-slate-800/60" : "bg-slate-100"}`}>
                     <td className="px-4 py-3 text-center">
                       <div className="w-4 h-4 mx-auto rounded-full bg-blue-600 text-white flex items-center justify-center">
                         <Plus size={10} strokeWidth={3} />
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 font-mono font-bold text-blue-500 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono font-semibold text-slate-400 whitespace-nowrap">
                       {getNextBatchNumber()}
                     </td>
 
@@ -1169,7 +1169,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   onClick={() => handleSelectBatchType(jt)}
                                   className="w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover:bg-blue-600 hover:text-white transition-colors group"
                                 >
-                                  <span className="font-mono font-bold text-blue-500 group-hover:text-white">
+                                  <span className="font-mono font-semibold text-slate-400 group-hover:text-white">
                                     {jt.code}
                                   </span>
                                   <span className="text-[11px] opacity-80 truncate">{jt.name}</span>
@@ -1196,7 +1196,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     </td>
 
                     <td className="px-4 py-3 text-center">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-amber-500 border border-slate-500/20">
                         New Draft
                       </span>
                     </td>
@@ -1235,7 +1235,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     <td colSpan={8} className={`py-14 text-center ${ui.subText}`}>
                       <p className="font-semibold">No journal batches match your current filter.</p>
                       <p className="text-[11px] mt-1">
-                        Click <span className="text-blue-500 font-bold">+ New Journal</span> above to start a batch.
+                        Click <span className="font-semibold">+ New Journal</span> above to start a batch.
                       </p>
                     </td>
                   </tr>
@@ -1275,7 +1275,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                               e.stopPropagation();
                               handleOpenLines(b);
                             }}
-                            className="text-blue-500 hover:underline"
+                            className="hover:text-blue-500 hover:underline"
                           >
                             {batchNum}
                           </button>
@@ -1306,12 +1306,12 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
 
                         <td className="px-4 py-3.5 text-center whitespace-nowrap">
                           {isPosted ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                               <Lock size={10} />
                               Posted
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-amber-500 border border-slate-500/20">
                               Draft
                             </span>
                           )}
@@ -1392,7 +1392,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-sm font-black text-blue-500">
+              <span className="font-mono text-sm font-bold">
                 {selectedBatch?.batchId || selectedBatch?.voucherNumber}
               </span>
               <span
@@ -1405,12 +1405,12 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                 {selectedBatch?.journalType || "GEN"}
               </span>
               {isPosted ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                   <Lock size={10} />
                   Posted • Immutable
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-amber-500 border border-slate-500/20">
                   Draft • Editable
                 </span>
               )}
@@ -1441,7 +1441,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                 disabled={actionLoading}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${ui.btnSecondary}`}
               >
-                <Save size={14} className="text-blue-500" />
+                <Save size={14} className="text-slate-400" />
                 <span>Save Draft</span>
               </button>
 
@@ -1450,7 +1450,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                 disabled={actionLoading}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${ui.btnSecondary}`}
               >
-                <CheckCircle2 size={14} className="text-blue-400" />
+                <CheckCircle2 size={14} className="text-slate-400" />
                 <span>Validate</span>
               </button>
 
@@ -1633,7 +1633,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           {/* Explicit Bounce-Back Error List (when multiple errors exist) */}
           {validationReport.errors?.length > 0 && (
             <div className={`px-5 py-3.5 border-t ${ui.border} ${isDarkMode ? "bg-slate-950/60" : "bg-rose-50/40"}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-rose-500 mb-2">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mb-2">
                 Reasons Posting Bounced Back (Fix Before Posting)
               </p>
               <ul className="space-y-1.5 text-xs text-rose-400">
@@ -1650,7 +1650,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           {/* Non-blocking Advisory Warnings */}
           {validationReport.warnings?.length > 0 && (
             <div className={`px-5 py-3 border-t ${ui.border} ${isDarkMode ? "bg-slate-950/40" : "bg-amber-50/40"}`}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mb-1.5">
                 Advisory Warning (Does Not Block Posting)
               </p>
               <ul className="space-y-1 text-xs text-amber-400">
@@ -1688,7 +1688,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
 
           {!isPosted && (
             <div className={`flex items-center gap-1.5 text-[11px] ${ui.subText}`}>
-              <Info size={13} className="text-blue-400 shrink-0" />
+              <Info size={13} className="text-slate-400 shrink-0" />
               <span>
                 Use <strong className={ui.title}>Offset Account</strong> for a fast 1-line entry, or leave it blank and add multiple Debit &amp; Credit rows.
               </span>
@@ -1754,7 +1754,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     <td className="px-3 py-2.5 relative min-w-[200px]" data-combobox>
                       {isPosted ? (
                         <div>
-                          <span className="font-mono font-bold text-blue-400">{line.accountCode}</span>
+                          <span className="font-mono font-semibold text-slate-400">{line.accountCode}</span>
                           <span className={`block text-[11px] truncate ${ui.subText}`}>{line.accountName}</span>
                         </div>
                       ) : (
@@ -1819,7 +1819,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                     className="w-full px-3 py-2 text-left border-b last:border-0 border-slate-500/10 hover:bg-blue-600 hover:text-white transition-colors group"
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="font-mono font-bold text-blue-400 group-hover:text-white">
+                                      <span className="font-mono font-semibold text-slate-400 group-hover:text-white">
                                         {acc.accountCode}
                                       </span>
                                       <span
@@ -1863,7 +1863,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     {/* Debit */}
                     <td className="px-3 py-2.5">
                       {isPosted ? (
-                        <span className="block text-right font-mono font-bold text-emerald-400">
+                        <span className="block text-right font-mono font-semibold">
                           {Number(line.debit) > 0 ? formatCurrency(line.debit, balancesHidden) : "—"}
                         </span>
                       ) : (
@@ -1882,7 +1882,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                     {/* Credit */}
                     <td className="px-3 py-2.5">
                       {isPosted ? (
-                        <span className="block text-right font-mono font-bold text-amber-400">
+                        <span className="block text-right font-mono font-semibold text-slate-400">
                           {Number(line.credit) > 0 ? formatCurrency(line.credit, balancesHidden) : "—"}
                         </span>
                       ) : (
@@ -1903,7 +1903,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                       {isPosted ? (
                         line.offsetAccountCode ? (
                           <div>
-                            <span className="font-mono font-bold text-amber-400">{line.offsetAccountCode}</span>
+                            <span className="font-mono font-semibold text-slate-400">{line.offsetAccountCode}</span>
                             <span className={`block text-[11px] truncate ${ui.subText}`}>{line.offsetAccountName}</span>
                           </div>
                         ) : (
@@ -1986,7 +1986,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                     className="w-full px-3 py-2 text-left border-b last:border-0 border-slate-500/10 hover:bg-blue-600 hover:text-white transition-colors group"
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="font-mono font-bold text-amber-400 group-hover:text-white">
+                                      <span className="font-mono font-semibold text-slate-400 group-hover:text-white">
                                         {acc.accountCode}
                                       </span>
                                       <span
@@ -2071,7 +2071,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                       Current: {formatCurrency(activePrimaryAcc.balance, balancesHidden)}
                     </span>
                     {!isPosted && (activeDebit > 0 || activeCredit > 0) && (
-                      <span className="font-bold text-blue-400">
+                      <span className="font-semibold">
                         → {formatCurrency(computeProjectedBalance(activePrimaryAcc, activeDebit, activeCredit), balancesHidden)}
                       </span>
                     )}
@@ -2108,7 +2108,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                       Current: {formatCurrency(activeOffsetAcc.balance, balancesHidden)}
                     </span>
                     {!isPosted && (activeDebit > 0 || activeCredit > 0) && (
-                      <span className="font-bold text-amber-400">
+                      <span className="font-semibold">
                         → {formatCurrency(computeProjectedBalance(activeOffsetAcc, activeCredit, activeDebit), balancesHidden)}
                       </span>
                     )}
@@ -2130,12 +2130,12 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
               Voucher Equilibrium
             </p>
             {totals.isBalanced ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                 <CheckCircle2 size={12} />
                 Balanced
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/30">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-slate-500/10 text-rose-500 border border-slate-500/20">
                 <AlertCircle size={12} />
                 {totals.populatedCount === 0 ? "Empty" : "Out of Balance"}
               </span>
@@ -2145,13 +2145,13 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           <div className="grid grid-cols-3 gap-3 mt-4 font-mono">
             <div className={`p-3 rounded-xl border ${ui.cardSoft}`}>
               <span className={`text-[10px] font-sans font-bold uppercase block ${ui.subText}`}>Total Debit</span>
-              <span className="text-sm font-black text-emerald-400 mt-1 block">
+              <span className="text-sm font-bold mt-1 block">
                 {formatCurrency(totals.effectiveDebit, balancesHidden)}
               </span>
             </div>
             <div className={`p-3 rounded-xl border ${ui.cardSoft}`}>
               <span className={`text-[10px] font-sans font-bold uppercase block ${ui.subText}`}>Total Credit</span>
-              <span className="text-sm font-black text-amber-400 mt-1 block">
+              <span className="text-sm font-bold mt-1 block">
                 {formatCurrency(totals.effectiveCredit, balancesHidden)}
               </span>
             </div>
@@ -2171,7 +2171,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
 
       {/* Immutable Audit Seal Notice (Posted Only) */}
       {isPosted && (
-        <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 text-emerald-400 text-xs flex items-center justify-between flex-wrap gap-3">
+        <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900/50 text-slate-300 text-xs flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <Lock size={18} className="shrink-0" />
             <div>
@@ -2187,7 +2187,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
           </div>
           <button
             onClick={() => setActiveTab("TrialBalance")}
-            className="px-3 py-1.5 rounded-lg border border-emerald-500/30 hover:bg-emerald-500/15 font-bold text-xs transition-all"
+            className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-bold text-xs transition-all"
           >
             View Trial Balance →
           </button>

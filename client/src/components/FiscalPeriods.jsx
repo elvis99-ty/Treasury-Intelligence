@@ -51,9 +51,9 @@ const MODULE_META = [
 ];
 
 const STATUS_STYLE = {
-  Open: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  'On Hold': 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  Closed: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+  Open: 'bg-slate-500/10 text-emerald-500 border-slate-500/20',
+  'On Hold': 'bg-slate-500/10 text-amber-500 border-slate-500/20',
+  Closed: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
 };
 
 const formatNaira = (val, hidden = false) => {
@@ -372,7 +372,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
       {/* Page Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             <Calendar size={13} />
             <span>Period Control • January – December Fiscal Year</span>
           </div>
@@ -469,7 +469,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className={`p-4 rounded-2xl border ${ui.card}`}>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-blue-500">Selected Financial Year</p>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Selected Financial Year</p>
           <div className="flex items-center justify-between mt-1">
             <p className={`text-xl font-black ${ui.title}`}>{activeFY?.label || '—'}</p>
             <span
@@ -486,20 +486,20 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
         </div>
 
         <div className={`p-4 rounded-2xl border ${ui.card}`}>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Open Periods</p>
-          <p className={`text-2xl font-black font-mono mt-1 text-emerald-400`}>{openCount}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Open Periods</p>
+          <p className={`text-2xl font-bold font-mono mt-1`}>{openCount}</p>
           <p className={`text-[10px] mt-1 ${ui.subText}`}>Accepting journal postings</p>
         </div>
 
         <div className={`p-4 rounded-2xl border ${ui.card}`}>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">On Hold</p>
-          <p className={`text-2xl font-black font-mono mt-1 text-amber-400`}>{holdCount}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">On Hold</p>
+          <p className={`text-2xl font-bold font-mono mt-1`}>{holdCount}</p>
           <p className={`text-[10px] mt-1 ${ui.subText}`}>Paused (reopenable anytime)</p>
         </div>
 
         <div className={`p-4 rounded-2xl border ${ui.card}`}>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-rose-500">Permanently Closed</p>
-          <p className={`text-2xl font-black font-mono mt-1 text-rose-400`}>{closedCount}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Permanently Closed</p>
+          <p className={`text-2xl font-bold font-mono mt-1`}>{closedCount}</p>
           <p className={`text-[10px] mt-1 ${ui.subText}`}>Sealed for audit integrity</p>
         </div>
       </div>
@@ -546,7 +546,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                         isSelected ? ui.rowSelected : ui.hover
                       }`}
                     >
-                      <td className="px-4 py-3 font-mono font-bold text-blue-400 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-400 whitespace-nowrap">
                         P{p.periodNumber}
                       </td>
                       <td className="px-4 py-3 font-bold whitespace-nowrap">
@@ -564,7 +564,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <span className="font-mono font-bold">{p.postedCount || 0}</span>
                         {(p.draftCount || 0) > 0 && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-400">
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-500/10 text-amber-500">
                             {p.draftCount} draft
                           </span>
                         )}
@@ -596,7 +596,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                             {p.status !== 'Open' && (
                               <button
                                 onClick={() => handleUpdatePeriodStatus(p, 'Open')}
-                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white transition-all"
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all"
                               >
                                 Reopen
                               </button>
@@ -604,14 +604,14 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                             {p.status === 'Open' && (
                               <button
                                 onClick={() => handleUpdatePeriodStatus(p, 'On Hold')}
-                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-600 hover:text-white transition-all"
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-slate-700 hover:text-white transition-all"
                               >
                                 Hold
                               </button>
                             )}
                             <button
                               onClick={() => handleUpdatePeriodStatus(p, 'Closed')}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-600 hover:text-white transition-all"
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all"
                               title="Permanently seal this period"
                             >
                               Close
@@ -683,7 +683,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                       <div className="flex items-start gap-2.5 min-w-0">
                         <div
                           className={`p-2 rounded-lg shrink-0 ${
-                            isAllowed ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-700/40 text-slate-500'
+                            isAllowed ? 'bg-slate-500/10 text-slate-300' : 'bg-slate-500/5 text-slate-500'
                           }`}
                         >
                           <Icon size={15} />
@@ -699,7 +699,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                         disabled={selectedPeriod.status !== 'Open'}
                         onClick={() => handleToggleModuleLock(selectedPeriod, mod.key)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
-                          isAllowed ? 'bg-emerald-600' : 'bg-slate-600'
+                          isAllowed ? 'bg-blue-600' : 'bg-slate-600'
                         }`}
                         title={isAllowed ? `Lock ${mod.label} for ${selectedPeriod.monthName}` : `Unlock ${mod.label}`}
                       >

@@ -491,18 +491,18 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
           <ChevronRight size={12} />
           <span>Accounts Receivable</span>
           <ChevronRight size={12} />
-          <span className="text-blue-500 font-bold">All Customers</span>
+          <span className="font-semibold">All Customers</span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
           <div>
             <h1 className="text-2xl font-black uppercase tracking-tight flex items-center gap-3">
-              <Users className="text-emerald-500" size={26} />
+              <Users className="text-slate-400" size={26} />
               All Customers (Receivables)
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               Click any customer row to inspect their ledger statement, or switch to{' '}
-              <strong className="text-blue-400">All Transactions</strong> to view every posted receivable entry.
+              <strong className="font-semibold">All Transactions</strong> to view every posted receivable entry.
             </p>
           </div>
 
@@ -691,7 +691,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                       key={tx.id}
                       onClick={() => openVoucherDetail(tx)}
                       className={`cursor-pointer transition-colors group ${
-                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-blue-50/40'
+                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                       }`}
                       title="Click to inspect full voucher details"
                     >
@@ -702,7 +702,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                           year: 'numeric',
                         })}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-400 whitespace-nowrap">
                         {tx.batchId}
                       </td>
                       <td className="py-3.5 px-4 font-bold whitespace-nowrap">
@@ -711,16 +711,16 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                       </td>
                       <td className="py-3.5 px-4 max-w-xs truncate">{tx.description}</td>
                       <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">{tx.counterparty}</td>
-                      <td className="py-3.5 px-4 font-mono text-right font-bold text-blue-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono text-right font-semibold whitespace-nowrap">
                         {tx.debit > 0 ? formatNaira(tx.debit, balancesHidden) : '—'}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-right font-bold text-emerald-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono text-right font-semibold whitespace-nowrap">
                         {tx.credit > 0 ? formatNaira(tx.credit, balancesHidden) : '—'}
                       </td>
                       <td className="py-3.5 px-3 text-center">
                         <ChevronRight
                           size={14}
-                          className="text-blue-400 opacity-40 group-hover:opacity-100 mx-auto transition-opacity"
+                          className="text-slate-400 opacity-40 group-hover:opacity-100 mx-auto transition-opacity"
                         />
                       </td>
                     </tr>
@@ -760,19 +760,19 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                         key={cust._id}
                         onClick={() => openStatementDrawer(cust)}
                         className={`cursor-pointer transition-colors group ${
-                          isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-blue-50/40'
+                          isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                         }`}
                         title="Click to view all transactions for this customer"
                       >
-                        <td className="py-3.5 px-5 font-mono font-bold text-blue-400">
+                        <td className="py-3.5 px-5 font-mono font-semibold text-slate-400">
                           {cust.accountCode}
                         </td>
                         <td className="py-3.5 px-5 font-bold">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400 shrink-0">
+                            <div className="w-7 h-7 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 shrink-0">
                               <Users size={14} />
                             </div>
-                            <span className="tracking-tight text-sm group-hover:text-blue-400 transition-colors">
+                            <span className="tracking-tight text-sm group-hover:text-blue-500 transition-colors">
                               {cust.accountName}
                             </span>
                           </div>
@@ -786,7 +786,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                             }}
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
                               txCount > 0
-                                ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white'
+                                ? 'bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600'
                                 : 'bg-slate-500/10 text-slate-500 border border-slate-700/40 hover:text-slate-300'
                             }`}
                           >
@@ -797,7 +797,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                           </button>
                         </td>
                         <td className="py-3.5 px-5 text-right font-mono font-bold text-sm">
-                          <span className={bal > 0 ? 'text-emerald-400' : 'text-slate-500'}>
+                          <span className={bal > 0 ? '' : 'text-slate-500'}>
                             {formatNaira(bal, balancesHidden)}
                           </span>
                         </td>
@@ -811,8 +811,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                               }}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
                                 isDarkMode
-                                  ? 'border-blue-800 hover:border-blue-500 text-blue-400'
-                                  : 'border-blue-300 hover:border-blue-600 text-blue-700'
+                                  ? 'border-slate-700 hover:border-slate-500 text-slate-300'
+                                  : 'border-slate-200 hover:border-slate-400 text-slate-700'
                               }`}
                             >
                               Invoice / Lend
@@ -827,8 +827,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
                                 bal > 0
                                   ? isDarkMode
-                                    ? 'border-emerald-800 hover:border-emerald-500 text-emerald-400'
-                                    : 'border-emerald-300 hover:border-emerald-600 text-emerald-700'
+                                    ? 'border-slate-700 hover:border-slate-500 text-slate-300'
+                                    : 'border-slate-200 hover:border-slate-400 text-slate-700'
                                   : 'opacity-40 cursor-not-allowed border-slate-800 text-slate-600'
                               }`}
                             >
@@ -842,8 +842,8 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                               }}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border flex items-center gap-1 transition-all ${
                                 isDarkMode
-                                  ? 'border-slate-700 hover:border-blue-500 text-slate-300 hover:text-blue-400'
-                                  : 'border-slate-200 hover:border-blue-500 text-slate-600 hover:text-blue-600'
+                                  ? 'border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white'
+                                  : 'border-slate-200 hover:border-slate-400 text-slate-600 hover:text-slate-900'
                               }`}
                               title="View Customer Statement"
                             >
@@ -886,7 +886,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
           >
             <div className={`p-6 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/50' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-600/20 text-blue-500 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-slate-500/10 text-slate-400 flex items-center justify-center">
                   <Receipt size={20} />
                 </div>
                 <div>
@@ -906,7 +906,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <form onSubmit={handleExecuteCharge} className="p-6 space-y-4">
               {chargeMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border flex items-center gap-2 ${
-                  chargeMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  chargeMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {chargeMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
                   <span>{chargeMessage.text}</span>
@@ -1004,7 +1004,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                     placeholder="0.00"
                     required
                     className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800 text-blue-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-blue-600 focus:border-blue-600'
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                     }`}
                   />
                 </div>
@@ -1094,7 +1094,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <form onSubmit={handleExecuteReceipt} className="p-6 space-y-4">
               {receiveMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border flex items-center gap-2 ${
-                  receiveMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  receiveMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {receiveMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
                   <span>{receiveMessage.text}</span>
@@ -1157,7 +1157,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                     placeholder="0.00"
                     required
                     className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800 text-emerald-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-emerald-600 focus:border-blue-600'
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                     }`}
                   />
                   {selectedCustomer && (
@@ -1252,7 +1252,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <form onSubmit={handleCreateCustomer} className="p-6 space-y-4">
               {newCustMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border ${
-                  newCustMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  newCustMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {newCustMessage.text}
                 </div>
@@ -1285,7 +1285,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                   onChange={(e) => setNewCustBalance(e.target.value)}
                   placeholder="0.00"
                   className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                    isDarkMode ? 'bg-slate-900 border-slate-800 text-emerald-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-emerald-600 focus:border-blue-600'
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                   }`}
                 />
               </div>
@@ -1328,7 +1328,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <div className={`p-6 border-b flex items-center justify-between shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-400">
+                  <span className="font-mono text-xs font-semibold text-slate-400">
                     [{statementAccount.accountCode}]
                   </span>
                   <h3 className="text-base font-black uppercase tracking-tight">
@@ -1344,7 +1344,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
               </button>
             </div>
 
-            <div className={`p-4 border-b flex items-center justify-between flex-wrap gap-3 shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-emerald-50/40'}`}>
+            <div className={`p-4 border-b flex items-center justify-between flex-wrap gap-3 shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-6">
                 {statementData?.account?.openingBalance !== undefined && (
                   <div>
@@ -1356,7 +1356,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 )}
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Current Receivable</span>
-                  <div className="text-xl font-mono font-black text-emerald-400">
+                  <div className="text-xl font-mono font-bold">
                     {formatNaira(statementAccount.balance, balancesHidden)}
                   </div>
                 </div>
@@ -1416,7 +1416,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                         <td className="py-3 text-slate-400 whitespace-nowrap">
                           {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
                         </td>
-                        <td className="py-3 text-blue-400 font-bold whitespace-nowrap">
+                        <td className="py-3 font-mono font-semibold whitespace-nowrap">
                           {tx.batchId || tx.voucherNumber}
                         </td>
                         <td className="py-3 text-slate-300 font-sans text-xs max-w-[180px] truncate">
@@ -1425,10 +1425,10 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                             <div className="text-[10px] text-slate-500 truncate">{tx.counterparty}</div>
                           )}
                         </td>
-                        <td className="py-3 text-right text-blue-400 font-bold whitespace-nowrap">
+                        <td className="py-3 text-right font-mono font-semibold whitespace-nowrap">
                           {tx.debit > 0 ? formatNaira(tx.debit, balancesHidden) : '—'}
                         </td>
-                        <td className="py-3 text-right text-emerald-400 font-bold whitespace-nowrap">
+                        <td className="py-3 text-right font-semibold whitespace-nowrap">
                           {tx.credit > 0 ? formatNaira(tx.credit, balancesHidden) : '—'}
                         </td>
                         <td className="py-3 text-right font-bold text-slate-200 whitespace-nowrap">
@@ -1471,13 +1471,13 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
             <div className={`p-6 border-b flex items-start justify-between gap-4 ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-sm font-black text-blue-400">
+                  <span className="font-mono text-sm font-bold">
                     {selectedVoucher.batchId || selectedVoucher.voucherNumber}
                   </span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
                     {selectedVoucher.journalType || 'CUST'}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                     <Lock size={10} />
                     {selectedVoucher.status}
                   </span>
@@ -1510,20 +1510,20 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                     {(selectedVoucher.lines || []).map((l, idx) => (
                       <tr key={idx}>
                         <td className="p-3">
-                          <span className="font-mono font-bold text-blue-400 block">{l.accountCode}</span>
+                          <span className="font-mono font-semibold text-slate-400 block">{l.accountCode}</span>
                           <span className="text-[11px] text-slate-400">{l.accountName}</span>
                         </td>
                         <td className="p-3 text-xs">{l.description}</td>
-                        <td className="p-3 font-mono text-right font-bold text-emerald-400 whitespace-nowrap">
+                        <td className="p-3 font-mono text-right font-semibold whitespace-nowrap">
                           {Number(l.debit) > 0 ? formatNaira(l.debit, balancesHidden) : '—'}
                         </td>
-                        <td className="p-3 font-mono text-right font-bold text-amber-400 whitespace-nowrap">
+                        <td className="p-3 font-mono text-right font-semibold whitespace-nowrap">
                           {Number(l.credit) > 0 ? formatNaira(l.credit, balancesHidden) : '—'}
                         </td>
                         <td className="p-3">
                           {l.offsetAccountCode ? (
                             <>
-                              <span className="font-mono font-bold text-amber-400 block">{l.offsetAccountCode}</span>
+                              <span className="font-mono font-semibold text-slate-400 block">{l.offsetAccountCode}</span>
                               <span className="text-[11px] text-slate-400">{l.offsetAccountName}</span>
                             </>
                           ) : (

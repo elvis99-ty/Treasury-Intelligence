@@ -546,17 +546,17 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
           <ChevronRight size={12} />
           <span>Accounts Payable</span>
           <ChevronRight size={12} />
-          <span className="text-blue-500 font-bold">All Vendors</span>
+          <span className="font-semibold">All Vendors</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
           <div>
             <h1 className="text-2xl font-black uppercase tracking-tight flex items-center gap-3">
-              <Truck className="text-blue-500" size={26} />
+              <Truck className="text-slate-400" size={26} />
               All Vendors &amp; Payables
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               Click any vendor row to view its statement, or switch to{' '}
-              <strong className="text-blue-400">All Transactions</strong> to inspect every posted vendor entry in one place.
+              <strong className="font-semibold">All Transactions</strong> to inspect every posted vendor entry in one place.
             </p>
           </div>
 
@@ -758,7 +758,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                       key={tx.id}
                       onClick={() => openVoucherDetail(tx)}
                       className={`cursor-pointer transition-colors group ${
-                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-blue-50/40'
+                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                       }`}
                       title="Click to inspect full voucher details"
                     >
@@ -769,7 +769,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                           year: 'numeric',
                         })}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-400 whitespace-nowrap">
                         {tx.batchId}
                       </td>
                       <td className="py-3.5 px-4 font-bold whitespace-nowrap">
@@ -778,16 +778,16 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                       </td>
                       <td className="py-3.5 px-4 max-w-xs truncate">{tx.description}</td>
                       <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">{tx.counterparty}</td>
-                      <td className="py-3.5 px-4 font-mono text-right font-bold text-emerald-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono text-right font-semibold whitespace-nowrap">
                         {tx.debit > 0 ? formatNaira(tx.debit) : '—'}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-right font-bold text-rose-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono text-right font-semibold whitespace-nowrap">
                         {tx.credit > 0 ? formatNaira(tx.credit) : '—'}
                       </td>
                       <td className="py-3.5 px-3 text-center">
                         <ChevronRight
                           size={14}
-                          className="text-blue-400 opacity-40 group-hover:opacity-100 mx-auto transition-opacity"
+                          className="text-slate-400 opacity-40 group-hover:opacity-100 mx-auto transition-opacity"
                         />
                       </td>
                     </tr>
@@ -829,19 +829,19 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                         key={vendor._id}
                         onClick={() => openStatementDrawer(vendor)}
                         className={`cursor-pointer transition-colors group ${
-                          isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-rose-50/40'
+                          isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                         }`}
                         title="Click to view all transactions for this vendor"
                       >
-                        <td className="py-3.5 px-5 font-mono font-bold text-blue-400">
+                        <td className="py-3.5 px-5 font-mono font-semibold text-slate-400">
                           {vendor.accountCode}
                         </td>
                         <td className="py-3.5 px-5 font-bold">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400 shrink-0">
+                            <div className="w-7 h-7 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 shrink-0">
                               <Truck size={14} />
                             </div>
-                            <span className="tracking-tight text-sm group-hover:text-blue-400 transition-colors">
+                            <span className="tracking-tight text-sm group-hover:text-blue-500 transition-colors">
                               {vendor.accountName}
                             </span>
                           </div>
@@ -860,7 +860,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                             }}
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
                               txCount > 0
-                                ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white'
+                                ? 'bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600'
                                 : 'bg-slate-500/10 text-slate-500 border border-slate-700/40 hover:text-slate-300'
                             }`}
                           >
@@ -871,7 +871,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                           </button>
                         </td>
                         <td className="py-3.5 px-5 text-right font-mono font-bold text-sm">
-                          <span className={bal > 0 ? 'text-rose-400' : 'text-emerald-400'}>
+                          <span className={bal > 0 ? '' : 'text-slate-500'}>
                             {formatNaira(bal)}
                           </span>
                         </td>
@@ -887,8 +887,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
                                 bal > 0
                                   ? isDarkMode
-                                    ? 'border-rose-800 hover:border-rose-500 text-rose-400'
-                                    : 'border-rose-300 hover:border-rose-600 text-rose-700'
+                                    ? 'border-slate-700 hover:border-slate-500 text-slate-300'
+                                    : 'border-slate-200 hover:border-slate-400 text-slate-700'
                                   : 'opacity-40 cursor-not-allowed border-slate-800 text-slate-600'
                               }`}
                             >
@@ -902,8 +902,8 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                               }}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border flex items-center gap-1 transition-all ${
                                 isDarkMode
-                                  ? 'border-slate-700 hover:border-blue-500 text-slate-300 hover:text-blue-400'
-                                  : 'border-slate-200 hover:border-blue-500 text-slate-600 hover:text-blue-600'
+                                  ? 'border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white'
+                                  : 'border-slate-200 hover:border-slate-400 text-slate-600 hover:text-slate-900'
                               }`}
                               title="View Vendor Transactions"
                             >
@@ -966,7 +966,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <form onSubmit={handleExecuteBill} className="p-6 space-y-4">
               {billMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border flex items-center gap-2 ${
-                  billMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  billMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {billMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
                   <span>{billMessage.text}</span>
@@ -1059,7 +1059,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                     placeholder="0.00"
                     required
                     className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800 text-amber-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-amber-600 focus:border-blue-600'
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                     }`}
                   />
                 </div>
@@ -1143,7 +1143,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <form onSubmit={handleExecutePayment} className="p-6 space-y-4">
               {payMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border flex items-center gap-2 ${
-                  payMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  payMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {payMessage.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
                   <span>{payMessage.text}</span>
@@ -1210,7 +1210,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                     placeholder="0.00"
                     required
                     className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800 text-rose-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-rose-600 focus:border-blue-600'
+                      isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                     }`}
                   />
                   {selectedVendor && (
@@ -1301,7 +1301,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <form onSubmit={handleCreateVendor} className="p-6 space-y-4">
               {newVendorMessage && (
                 <div className={`p-3 rounded-xl text-xs font-bold border ${
-                  newVendorMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  newVendorMessage.type === 'error' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
                 }`}>
                   {newVendorMessage.text}
                 </div>
@@ -1364,7 +1364,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                   onChange={(e) => setNewVendorBalance(e.target.value)}
                   placeholder="0.00"
                   className={`w-full mt-1.5 p-3 rounded-xl text-sm font-mono font-bold outline-none border transition-all ${
-                    isDarkMode ? 'bg-slate-900 border-slate-800 text-rose-400 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-rose-600 focus:border-blue-600'
+                    isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100 focus:border-blue-500' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600'
                   }`}
                 />
               </div>
@@ -1407,7 +1407,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <div className={`p-6 border-b flex items-center justify-between shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-400">
+                  <span className="font-mono text-xs font-semibold text-slate-400">
                     [{statementAccount.accountCode}]
                   </span>
                   <h3 className="text-base font-black uppercase tracking-tight">
@@ -1423,7 +1423,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
               </button>
             </div>
 
-            <div className={`p-4 border-b flex items-center justify-between flex-wrap gap-3 shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-rose-50/50'}`}>
+            <div className={`p-4 border-b flex items-center justify-between flex-wrap gap-3 shrink-0 ${isDarkMode ? 'border-slate-800 bg-slate-900/30' : 'border-slate-100 bg-slate-50'}`}>
               <div className="flex items-center gap-6">
                 {statementData?.account?.openingBalance !== undefined && (
                   <div>
@@ -1435,7 +1435,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                 )}
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Current Owed</span>
-                  <div className={`text-xl font-mono font-black ${(statementAccount.balance || 0) > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  <div className={`text-xl font-mono font-bold`}>
                     {formatNaira(statementAccount.balance)}
                   </div>
                 </div>
@@ -1486,7 +1486,7 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                           <td className="py-3 text-slate-400 whitespace-nowrap">
                             {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
                           </td>
-                          <td className="py-3 text-blue-400 font-bold whitespace-nowrap">
+                          <td className="py-3 font-mono font-semibold whitespace-nowrap">
                             {tx.batchId || tx.voucherNumber}
                           </td>
                           <td className="py-3 text-slate-300 font-sans text-xs max-w-[180px] truncate">
@@ -1495,10 +1495,10 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                               <div className="text-[10px] text-slate-500 truncate">{tx.counterparty}</div>
                             )}
                           </td>
-                          <td className="py-3 text-right text-emerald-400 font-bold whitespace-nowrap">
+                          <td className="py-3 text-right font-semibold whitespace-nowrap">
                             {tx.debit > 0 ? formatNaira(tx.debit) : '—'}
                           </td>
-                          <td className="py-3 text-right text-rose-400 font-bold whitespace-nowrap">
+                          <td className="py-3 text-right font-semibold whitespace-nowrap">
                             {tx.credit > 0 ? formatNaira(tx.credit) : '—'}
                           </td>
                           <td className="py-3 text-right font-bold text-slate-200 whitespace-nowrap">
@@ -1542,13 +1542,13 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
             <div className={`p-6 border-b flex items-start justify-between gap-4 ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-sm font-black text-blue-400">
+                  <span className="font-mono text-sm font-bold">
                     {selectedVoucher.batchId || selectedVoucher.voucherNumber}
                   </span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
                     {selectedVoucher.journalType || 'GEN'}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-emerald-500 border border-slate-500/20">
                     <Lock size={10} />
                     {selectedVoucher.status}
                   </span>
@@ -1581,20 +1581,20 @@ const VendorsManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidd
                     {(selectedVoucher.lines || []).map((l, idx) => (
                       <tr key={idx}>
                         <td className="p-3">
-                          <span className="font-mono font-bold text-blue-400 block">{l.accountCode}</span>
+                          <span className="font-mono font-semibold text-slate-400 block">{l.accountCode}</span>
                           <span className="text-[11px] text-slate-400">{l.accountName}</span>
                         </td>
                         <td className="p-3 text-xs">{l.description}</td>
-                        <td className="p-3 font-mono text-right font-bold text-emerald-400 whitespace-nowrap">
+                        <td className="p-3 font-mono text-right font-semibold whitespace-nowrap">
                           {Number(l.debit) > 0 ? formatNaira(l.debit) : '—'}
                         </td>
-                        <td className="p-3 font-mono text-right font-bold text-amber-400 whitespace-nowrap">
+                        <td className="p-3 font-mono text-right font-semibold whitespace-nowrap">
                           {Number(l.credit) > 0 ? formatNaira(l.credit) : '—'}
                         </td>
                         <td className="p-3">
                           {l.offsetAccountCode ? (
                             <>
-                              <span className="font-mono font-bold text-amber-400 block">{l.offsetAccountCode}</span>
+                              <span className="font-mono font-semibold text-slate-400 block">{l.offsetAccountCode}</span>
                               <span className="text-[11px] text-slate-400">{l.offsetAccountName}</span>
                             </>
                           ) : (

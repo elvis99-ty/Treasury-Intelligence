@@ -197,12 +197,12 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {isOpen ? (
-                        <ChevronDown size={14} className="text-blue-400 shrink-0" />
+                        <ChevronDown size={14} className="text-slate-400 shrink-0" />
                       ) : (
                         <ChevronRight size={14} className="opacity-50 shrink-0" />
                       )}
                       {item.code && (
-                        <span className="font-mono text-[10px] font-bold text-blue-400 shrink-0">
+                        <span className="font-mono text-[10px] font-semibold text-slate-400 shrink-0">
                           {item.code}
                         </span>
                       )}
@@ -237,7 +237,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
                                 year: 'numeric',
                               })}
                             </span>
-                            <span className="font-mono font-bold text-blue-400 shrink-0">{tx.batchId}</span>
+                            <span className="font-mono font-semibold text-slate-400 shrink-0">{tx.batchId}</span>
                             <span className={`truncate ${ui.subText}`}>{tx.description}</span>
                           </div>
                           <span
@@ -269,7 +269,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
       {/* Header & Period Scope Controls */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             <ArrowRightLeft size={13} />
             <span>Financial Statement • IAS 7 Direct Method</span>
           </div>
@@ -497,7 +497,7 @@ const CashFlowStatement = ({ isDarkMode = true, balancesHidden = false }) => {
           {/* Internal Transfers Footnote */}
           {report.internalTransfers.count > 0 && (
             <div className={`p-4 rounded-xl border flex items-center gap-3 text-xs ${ui.cardSoft} ${ui.subText}`}>
-              <Info size={16} className="text-blue-400 shrink-0" />
+              <Info size={16} className="text-slate-400 shrink-0" />
               <span>
                 <strong className={ui.title}>{report.internalTransfers.count}</strong> internal bank-to-bank transfer(s) totaling{' '}
                 <strong className="font-mono">{formatNaira(report.internalTransfers.volume, balancesHidden)}</strong>{' '}

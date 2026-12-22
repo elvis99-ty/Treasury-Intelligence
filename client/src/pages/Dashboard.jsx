@@ -532,7 +532,7 @@ const Dashboard = () => {
                 }}
                 className={`p-2 rounded-lg border transition-all relative ${
                   alertsOpen
-                    ? 'border-blue-500/50 bg-blue-500/10 text-blue-400'
+                    ? 'border-blue-500/50 bg-slate-500/10 text-slate-400'
                     : isDarkMode
                     ? 'border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-blue-400'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-blue-600'
@@ -594,7 +594,7 @@ const Dashboard = () => {
                           alert.severity === 'danger'
                             ? { icon: ShieldAlert, wrap: 'bg-rose-500/15 text-rose-400' }
                             : alert.severity === 'warning'
-                            ? { icon: AlertTriangle, wrap: 'bg-amber-500/15 text-amber-400' }
+                            ? { icon: AlertTriangle, wrap: 'bg-slate-500/10 text-amber-500' }
                             : { icon: Info, wrap: 'bg-blue-500/15 text-blue-400' };
                         const SevIcon = sevStyle.icon;
 
@@ -796,7 +796,7 @@ const Dashboard = () => {
                             title="Click to inspect full double-entry voucher"
                             className={`border-b last:border-0 cursor-pointer transition-colors group ${isDarkMode ? 'border-slate-800/50 hover:bg-slate-800/40' : 'border-slate-100 hover:bg-slate-50'}`}
                           >
-                            <td className="px-6 py-4 font-mono text-xs text-blue-500 font-semibold group-hover:underline">{tx.voucherNumber}</td>
+                            <td className="px-6 py-4 font-mono text-xs font-semibold group-hover:text-blue-500 group-hover:underline">{tx.voucherNumber}</td>
                             <td className="px-6 py-4 text-xs font-medium">{tx.description}</td>
                             <td className="px-6 py-4">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
