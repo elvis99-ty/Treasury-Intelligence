@@ -3,11 +3,13 @@ import API from '../api/axios';
 import * as XLSX from 'xlsx';
 import LoadingScreen from './LoadingScreen';
 import Pagination from './Pagination';
+import BankReconciliationPanel from './BankReconciliationPanel';
+import VoucherDetailModal from './VoucherDetailModal';
 import { 
   Landmark, ArrowRightLeft, Plus, Download, RefreshCw, 
   Search, Eye, EyeOff, CheckCircle2, AlertTriangle, 
   ChevronRight, ArrowUpRight, ArrowDownLeft, X, FileText,
-  CreditCard, Wallet, Shield, PieChart, Layers
+  CreditCard, Wallet, Shield, PieChart, Layers, Receipt, Scale
 } from 'lucide-react';
 
 const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHidden = false }) => {
@@ -19,13 +21,25 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
     })}`;
   };
   const [accounts, setAccounts] = useState([]);
+  const [postedJournals, setPostedJournals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedSubTab, setSelectedSubTab] = useState('accounts'); // 'accounts' | 'transactions' | 'transfers'
+  const [selectedSubTab, setSelectedSubTab] = useState('accounts'); // 'accounts' | 'transactions' | 'reconcile'
   const [sortMode, setSortMode] = useState('balance'); // 'balance' (Highest Balance First) | 'code'
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+
+  // Unified All Bank Transactions tab state
+  const [txBankFilter, setTxBankFilter] = useState('ALL');
+  const [txDirectionFilter, setTxDirectionFilter] = useState('ALL'); // 'ALL' | 'INFLOW' | 'OUTFLOW'
+  const [txSearchTerm, setTxSearchTerm] = useState('');
+  const [txPage, setTxPage] = useState(1);
+  const [txPageSize, setTxPageSize] = useState(10);
+
+  // Reconciliation & Voucher Detail modal state
+  const [reconcileBankId, setReconcileBankId] = useState('');
+  const [selectedVoucherId, setSelectedVoucherId] = useState(null);
   
   // Modals & Drawers
   const [transferModalOpen, setTransferModalOpen] = useState(false);
@@ -50,7 +64,7 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
   const [newBankLoading, setNewBankLoading] = useState(false);
   const [newBankMessage, setNewBankMessage] = useState(null);
 
-  // Fetch all accounts
+  // Fetch all accounts + posted journal entries for unified All Bank Transactions view
   const fetchAccounts = async (isManual = false) => {
     setLoading(true);
     if (isManual) {
@@ -60,8 +74,12 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
       });
     }
     try {
-      const res = await API.get('/reports/accounts');
-      setAccounts(res.data || []);
+      const [accRes, jrRes] = await Promise.all([
+        API.get('/reports/accounts'),
+        API.get('/journal', { params: { status: 'Posted' } }),
+      ]);
+      setAccounts(accRes.data || []);
+      setPostedJournals(jrRes.data || []);
     } catch (err) {
       console.error('Error fetching bank accounts:', err);
     } finally {
@@ -80,6 +98,112 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
       (a) => a.category === 'Asset' && (a.accountCode?.startsWith('14') || a.accountCode?.startsWith('10') || a.accountCode?.startsWith('11'))
     );
   }, [accounts]);
+
+  // Unified All Posted Bank Transactions across every bank account
+  const allBankTransactions = useMemo(() => {
+    if (!bankAccounts.length || !postedJournals.length) return [];
+    const bankById = new Map(bankAccounts.map((b) => [String(b._id), b]));
+    const bankByCode = new Map(bankAccounts.map((b) => [String(b.accountCode), b]));
+    const rows = [];
+
+    for (const entry of postedJournals) {
+      if (entry.status !== 'Posted') continue;
+      (entry.lines || []).forEach((line, idx) => {
+        const primaryBank = bankById.get(String(line.account)) || bankByCode.get(String(line.accountCode));
+        const offsetBank = bankById.get(String(line.offsetAccount)) || bankByCode.get(String(line.offsetAccountCode));
+
+        if (primaryBank) {
+          const debit = Number(line.debit) || 0;
+          const credit = Number(line.credit) || 0;
+          if (debit > 0 || credit > 0) {
+            rows.push({
+              id: `${entry._id}-${idx}-P`,
+              entryId: entry._id,
+              voucherNumber: entry.batchId || entry.voucherNumber,
+              journalType: entry.journalType || 'GEN',
+              date: line.date || entry.entryDate,
+              bankId: String(primaryBank._id),
+              bankCode: primaryBank.accountCode,
+              bankName: primaryBank.accountName,
+              counterparty: line.offsetAccountName || 'Multi-line Ledger',
+              description: line.description || entry.description || 'Bank Transaction',
+              debit,
+              credit,
+              direction: debit >= credit ? 'INFLOW' : 'OUTFLOW',
+            });
+          }
+        }
+
+        if (offsetBank) {
+          const debit = Number(line.credit) || 0; // mirror opposite
+          const credit = Number(line.debit) || 0;
+          if (debit > 0 || credit > 0) {
+            rows.push({
+              id: `${entry._id}-${idx}-O`,
+              entryId: entry._id,
+              voucherNumber: entry.batchId || entry.voucherNumber,
+              journalType: entry.journalType || 'GEN',
+              date: line.date || entry.entryDate,
+              bankId: String(offsetBank._id),
+              bankCode: offsetBank.accountCode,
+              bankName: offsetBank.accountName,
+              counterparty: line.accountName || 'Ledger',
+              description: line.description || entry.description || 'Bank Transaction',
+              debit,
+              credit,
+              direction: debit >= credit ? 'INFLOW' : 'OUTFLOW',
+            });
+          }
+        }
+      });
+    }
+
+    return rows.sort((a, b) => new Date(b.date) - new Date(a.date));
+  }, [bankAccounts, postedJournals]);
+
+  const filteredBankTransactions = useMemo(() => {
+    const q = txSearchTerm.trim().toLowerCase();
+    return allBankTransactions.filter((tx) => {
+      if (txBankFilter !== 'ALL' && tx.bankId !== txBankFilter) return false;
+      if (txDirectionFilter !== 'ALL' && tx.direction !== txDirectionFilter) return false;
+      if (q) {
+        const hit =
+          String(tx.voucherNumber || '').toLowerCase().includes(q) ||
+          String(tx.description || '').toLowerCase().includes(q) ||
+          String(tx.bankName || '').toLowerCase().includes(q) ||
+          String(tx.counterparty || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [allBankTransactions, txBankFilter, txDirectionFilter, txSearchTerm]);
+
+  useEffect(() => {
+    setTxPage(1);
+  }, [txBankFilter, txDirectionFilter, txSearchTerm, txPageSize]);
+
+  const paginatedBankTransactions = useMemo(() => {
+    const start = (txPage - 1) * txPageSize;
+    return filteredBankTransactions.slice(start, start + txPageSize);
+  }, [filteredBankTransactions, txPage, txPageSize]);
+
+  const exportTransactionsExcel = () => {
+    if (!filteredBankTransactions.length) return;
+    const rows = filteredBankTransactions.map((tx) => ({
+      Date: new Date(tx.date).toLocaleDateString('en-NG'),
+      Voucher: tx.voucherNumber,
+      Type: tx.journalType,
+      Bank: tx.bankName,
+      Counterparty: tx.counterparty,
+      Description: tx.description,
+      'Inflow (Dr NGN)': tx.debit,
+      'Outflow (Cr NGN)': tx.credit,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Bank Transactions');
+    XLSX.writeFile(wb, `All_Bank_Transactions_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
 
   // Total Liquid Cash
   const totalLiquid = useMemo(() => {
@@ -494,7 +618,56 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
         </div>
       </div>
 
-      {/* MASTER BANK ACCOUNTS GRID */}
+      {/* MODULE SUB-TAB BAR */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setSelectedSubTab('accounts')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all border ${
+            selectedSubTab === 'accounts'
+              ? 'bg-blue-600 border-blue-500 text-white'
+              : isDarkMode
+              ? 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Landmark size={14} />
+          Bank Accounts ({bankAccounts.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSelectedSubTab('transactions')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all border ${
+            selectedSubTab === 'transactions'
+              ? 'bg-blue-600 border-blue-500 text-white'
+              : isDarkMode
+              ? 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Receipt size={14} />
+          All Transactions ({allBankTransactions.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSelectedSubTab('reconcile')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all border ${
+            selectedSubTab === 'reconcile'
+              ? 'bg-blue-600 border-blue-500 text-white'
+              : isDarkMode
+              ? 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Scale size={14} />
+          Bank Reconciliation
+        </button>
+      </div>
+
+      {/* TAB 1: MASTER BANK ACCOUNTS GRID */}
+      {selectedSubTab === 'accounts' && (
       <div className={`rounded-2xl border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
         {/* Table Controls Header */}
         <div className={`p-4 border-b flex flex-wrap items-center justify-between gap-4 ${isDarkMode ? 'border-slate-800 bg-slate-900/80' : 'border-slate-100 bg-slate-50/50'}`}>
@@ -630,6 +803,20 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
+                            setReconcileBankId(bank._id);
+                            setSelectedSubTab('reconcile');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-all ${
+                            isDarkMode ? 'border-slate-800 hover:border-slate-600 text-slate-300 hover:text-white' : 'border-slate-200 hover:border-slate-400 text-slate-700'
+                          }`}
+                          title="Reconcile this bank account against bank statement"
+                        >
+                          Reconcile
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
                             openStatementDrawer(bank);
                           }}
                           className={`p-1.5 rounded-lg border transition-all ${
@@ -658,6 +845,150 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
           isDarkMode={isDarkMode}
         />
       </div>
+      )}
+
+      {/* TAB 2: UNIFIED ALL BANK TRANSACTIONS */}
+      {selectedSubTab === 'transactions' && (
+        <div className={`rounded-2xl border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+          <div className={`p-4 border-b flex flex-wrap items-center justify-between gap-3 ${isDarkMode ? 'border-slate-800 bg-slate-900/80' : 'border-slate-100 bg-slate-50/70'}`}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={txBankFilter}
+                onChange={(e) => setTxBankFilter(e.target.value)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold outline-none ${
+                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="ALL">All Banks ({bankAccounts.length})</option>
+                {bankAccounts.map((b) => (
+                  <option key={b._id} value={b._id}>
+                    {b.accountName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={txDirectionFilter}
+                onChange={(e) => setTxDirectionFilter(e.target.value)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold outline-none ${
+                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="ALL">All Movements</option>
+                <option value="INFLOW">Inflows Only (Dr)</option>
+                <option value="OUTFLOW">Outflows Only (Cr)</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={exportTransactionsExcel}
+                disabled={filteredBankTransactions.length === 0}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-40 ${
+                  isDarkMode ? 'border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300' : 'border-slate-200 bg-white hover:bg-slate-100 text-slate-700'
+                }`}
+              >
+                <Download size={13} />
+                Export .xlsx
+              </button>
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+              <input
+                type="text"
+                value={txSearchTerm}
+                onChange={(e) => setTxSearchTerm(e.target.value)}
+                placeholder="Search voucher, bank, description..."
+                className={`w-full py-1.5 pl-9 pr-4 rounded-xl text-xs font-medium outline-none border transition-all ${
+                  isDarkMode ? 'bg-slate-950/60 border-slate-800 text-slate-200 focus:border-blue-500' : 'bg-white border-slate-200 text-slate-800 focus:border-blue-600'
+                }`}
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className={`border-b text-[10px] font-semibold uppercase tracking-wider ${isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-950/40' : 'border-slate-100 text-slate-500 bg-slate-50'}`}>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Voucher</th>
+                  <th className="py-3 px-4">Bank Account</th>
+                  <th className="py-3 px-4">Description / Counterparty</th>
+                  <th className="py-3 px-4 text-right">Inflow (Dr)</th>
+                  <th className="py-3 px-4 text-right">Outflow (Cr)</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/50' : 'divide-slate-100'}`}>
+                {paginatedBankTransactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-12 px-6 text-center text-slate-500 text-xs">
+                      No posted bank transactions match the current filters.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedBankTransactions.map((tx) => (
+                    <tr
+                      key={tx.id}
+                      onClick={() => setSelectedVoucherId(tx.entryId)}
+                      title="Click to inspect full double-entry voucher"
+                      className={`cursor-pointer transition-colors group ${
+                        isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                        {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[11px] whitespace-nowrap">
+                        <span className="text-blue-500 font-semibold group-hover:underline">{tx.voucherNumber}</span>
+                        <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                          {tx.journalType}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
+                        {tx.bankName}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <p className="font-medium truncate max-w-xs">{tx.description}</p>
+                        <p className="text-[10px] text-slate-500 truncate max-w-xs">{tx.counterparty}</p>
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-500 whitespace-nowrap">
+                        {tx.debit > 0 ? formatNaira(tx.debit) : '—'}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-rose-500 whitespace-nowrap">
+                        {tx.credit > 0 ? formatNaira(tx.credit) : '—'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            currentPage={txPage}
+            totalItems={filteredBankTransactions.length}
+            pageSize={txPageSize}
+            onPageChange={setTxPage}
+            onPageSizeChange={setTxPageSize}
+            pageSizeOptions={[5, 10, 25]}
+            itemLabel="transactions"
+            isDarkMode={isDarkMode}
+          />
+        </div>
+      )}
+
+      {/* TAB 3: FORMAL BANK RECONCILIATION */}
+      {selectedSubTab === 'reconcile' && (
+        <BankReconciliationPanel
+          bankAccounts={bankAccounts}
+          allAccounts={accounts}
+          initialBankId={reconcileBankId}
+          isDarkMode={isDarkMode}
+          balancesHidden={balancesHidden}
+          onDataChanged={() => fetchAccounts(false)}
+          onOpenVoucher={(id) => setSelectedVoucherId(id)}
+        />
+      )}
 
       {/* ============================================================ */}
       {/* 1. BANK TRANSFER MODAL (DYNAMICS 365 BKR VOUCHER ENGINE) */}
@@ -1072,11 +1403,16 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
                     </thead>
                     <tbody className="divide-y divide-slate-800/40 font-mono text-[11px]">
                       {statementData.transactions.map((tx, idx) => (
-                        <tr key={idx} className="hover:bg-slate-800/30">
+                        <tr
+                          key={idx}
+                          onClick={() => tx.entryId && setSelectedVoucherId(tx.entryId)}
+                          title={tx.entryId ? 'Click to inspect full double-entry voucher' : ''}
+                          className={`hover:bg-slate-800/30 ${tx.entryId ? 'cursor-pointer' : ''}`}
+                        >
                           <td className="py-2.5 text-slate-400">
                             {new Date(tx.date).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' })}
                           </td>
-                          <td className="py-2.5 text-blue-500 font-semibold">{tx.voucherNumber}</td>
+                          <td className="py-2.5 text-blue-500 font-semibold hover:underline">{tx.voucherNumber}</td>
                           <td className="py-2.5 font-sans text-xs max-w-[160px] truncate">
                             {tx.description}
                           </td>
@@ -1109,6 +1445,15 @@ const CashBankManagement = ({ isDarkMode = true, user, setActiveTab, balancesHid
           </div>
         </div>
       )}
+
+      {/* VOUCHER DETAIL MODAL */}
+      <VoucherDetailModal
+        voucherId={selectedVoucherId}
+        isDarkMode={isDarkMode}
+        balancesHidden={balancesHidden}
+        onClose={() => setSelectedVoucherId(null)}
+        onOpenJournal={() => setActiveTab?.('Journal')}
+      />
     </div>
   );
 };
