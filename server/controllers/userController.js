@@ -9,7 +9,7 @@ export const getDashboardData = async (req, res) => {
 
     // 1. Primary Source of Truth: MongoDB Atlas (User + Live Chart of Accounts)
     const [mongoUser, accounts] = await Promise.all([
-      User.findById(userId).select('fullName email role isOnboarded nodeConfiguration').lean(),
+      User.findById(userId).select('fullName email role plan planExpiresAt isOnboarded nodeConfiguration').lean(),
       Account.find({ user: userId }).sort({ accountCode: 1 }).lean(),
     ]);
 
@@ -51,10 +51,15 @@ export const getDashboardData = async (req, res) => {
     const revenue = accounts.filter((a) => a.category === 'Revenue' || String(a.accountCode).startsWith('4')).map(formatAcc);
     const expense = accounts.filter((a) => a.category === 'Expense' || String(a.accountCode).startsWith('5')).map(formatAcc);
 
+    const resolvedRole = mongoUser?.role || 'user';
+    const resolvedPlan = resolvedRole === 'superadmin' ? 'pro' : (mongoUser?.plan || 'free');
+
     res.status(200).json({
       fullName: mongoUser?.fullName || req.user.fullName,
       email: userEmail,
-      role: mongoUser?.role || 'user',
+      role: resolvedRole,
+      plan: resolvedPlan,
+      hasProAccess: resolvedRole === 'superadmin' || resolvedPlan === 'pro' || resolvedPlan === 'beta',
       isOnboarded,
       nodeConfiguration: mongoUser?.nodeConfiguration || {
         reportingCurrency: 'NGN',
@@ -213,17 +218,24 @@ export const completeOnboarding = async (req, res) => {
 export const getUserSettings = async (req, res) => {
   try {
     const user = await User.findById(req.user._id)
-      .select('fullName email role isVerified isOnboarded nodeConfiguration createdAt')
+      .select('fullName email role plan planUpdatedAt planExpiresAt isVerified isOnboarded nodeConfiguration createdAt')
       .lean();
 
     if (!user) {
       return res.status(404).json({ message: "User node not found." });
     }
 
+    const resolvedRole = user.role || 'user';
+    const resolvedPlan = resolvedRole === 'superadmin' ? 'pro' : (user.plan || 'free');
+
     res.status(200).json({
       fullName: user.fullName,
       email: user.email,
-      role: user.role || 'user',
+      role: resolvedRole,
+      plan: resolvedPlan,
+      hasProAccess: resolvedRole === 'superadmin' || resolvedPlan === 'pro' || resolvedPlan === 'beta',
+      planUpdatedAt: user.planUpdatedAt || null,
+      planExpiresAt: user.planExpiresAt || null,
       isVerified: Boolean(user.isVerified),
       isOnboarded: Boolean(user.isOnboarded),
       createdAt: user.createdAt,

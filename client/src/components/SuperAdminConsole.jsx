@@ -72,6 +72,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [planFilter, setPlanFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
@@ -186,6 +187,34 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
     });
   };
 
+  const requestChangePlan = (u, nextPlan) => {
+    const currentPlan = u.plan || 'free';
+    if (nextPlan === currentPlan) return;
+
+    const PLAN_NAMES = {
+      free: 'V1 Free (Core)',
+      beta: 'V2 Beta (Early Access)',
+      pro: 'V2 Pro (Full Access)',
+    };
+
+    const isUpgrade = nextPlan !== 'free';
+
+    setConfirmState({
+      open: true,
+      title: `Change Plan to ${PLAN_NAMES[nextPlan]}`,
+      message: `Switch ${u.fullName} (${u.email}) from ${PLAN_NAMES[currentPlan]} to ${PLAN_NAMES[nextPlan]}?`,
+      note: isUpgrade
+        ? 'They will immediately gain access to V2 Pro / Beta features across the platform.'
+        : 'V2 Pro features will show as locked with a PRO badge on their account until upgraded again.',
+      confirmText: `Set ${nextPlan.toUpperCase()}`,
+      variant: isUpgrade ? 'info' : 'warning',
+      onConfirm: () =>
+        runAdminAction(`Updating ${u.fullName}'s plan to ${PLAN_NAMES[nextPlan]}...`, () =>
+          API.put(`/admin/users/${u._id}/plan`, { plan: nextPlan })
+        ),
+    });
+  };
+
   const requestDeleteUser = (u) => {
     setConfirmState({
       open: true,
@@ -210,17 +239,20 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
         const matchEmail = String(u.email || '').toLowerCase().includes(q);
         if (!matchName && !matchEmail) return false;
       }
+      if (planFilter !== 'ALL' && (u.plan || 'free') !== planFilter) {
+        return false;
+      }
       if (statusFilter === 'ACTIVE') return u.isVerified && !u.isSuspended;
       if (statusFilter === 'PENDING_OTP') return !u.isVerified;
       if (statusFilter === 'ONBOARDING') return u.isVerified && !u.isOnboarded;
       if (statusFilter === 'SUSPENDED') return u.isSuspended;
       return true;
     });
-  }, [data?.users, searchTerm, statusFilter]);
+  }, [data?.users, searchTerm, statusFilter, planFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, pageSize]);
+  }, [searchTerm, statusFilter, planFilter, pageSize]);
 
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -233,6 +265,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
       'Full Name': u.fullName,
       Email: u.email,
       Role: u.role === 'superadmin' ? 'Super Admin' : 'Treasury Member',
+      Plan: u.role === 'superadmin' ? 'V2 Pro (Unrestricted)' : u.plan === 'pro' ? 'V2 Pro' : u.plan === 'beta' ? 'V2 Beta' : 'V1 Free',
       Verified: u.isVerified ? 'Yes' : 'Pending OTP',
       Onboarded: u.isOnboarded ? 'Yes' : 'Pending Setup',
       Status: u.isSuspended ? 'Suspended' : 'Active',
@@ -437,7 +470,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
             {kpis.totalUsers || 0}
           </p>
           <p className={`text-[11px] font-medium mt-2 ${subText}`}>
-            {kpis.superAdminCount || 0} Super Admin · {Math.max(0, (kpis.totalUsers || 0) - (kpis.superAdminCount || 0))} Members
+            {kpis.freeUsers || 0} Free · {kpis.betaUsers || 0} Beta · {kpis.proUsers || 0} Pro
           </p>
         </div>
 
@@ -515,19 +548,37 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
             ))}
           </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search name or email..."
-              className={`w-full pl-9 pr-4 py-2 rounded-xl border text-xs outline-none transition-all ${
+          <div className="flex items-center gap-2.5 w-full lg:w-auto">
+            <select
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+              title="Filter by plan tier"
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold outline-none transition-all ${
                 isDarkMode
-                  ? 'bg-slate-950 border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-blue-500'
-                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-blue-500'
+                  ? 'bg-slate-950 border-slate-800 text-slate-200 focus:border-blue-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
               }`}
-            />
+            >
+              <option value="ALL">All Plans ({kpis.totalUsers || 0})</option>
+              <option value="free">V1 Free ({kpis.freeUsers || 0})</option>
+              <option value="beta">V2 Beta ({kpis.betaUsers || 0})</option>
+              <option value="pro">V2 Pro ({kpis.proUsers || 0})</option>
+            </select>
+
+            <div className="relative flex-1 lg:w-64">
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search name or email..."
+                className={`w-full pl-9 pr-4 py-2 rounded-xl border text-xs outline-none transition-all ${
+                  isDarkMode
+                    ? 'bg-slate-950 border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-blue-500'
+                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-blue-500'
+                }`}
+              />
+            </div>
           </div>
         </div>
 
@@ -538,6 +589,9 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
               <tr className={`border-b ${borderCol}`}>
                 <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   User Account
+                </th>
+                <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
+                  Plan / Version
                 </th>
                 <th className={`px-5 py-3.5 text-[10px] font-semibold uppercase tracking-wider ${subText}`}>
                   Verification &amp; Status
@@ -556,7 +610,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
             <tbody>
               {paginatedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className={`px-6 py-12 text-center text-sm ${subText}`}>
+                  <td colSpan={6} className={`px-6 py-12 text-center text-sm ${subText}`}>
                     No user accounts match the current filter.
                   </td>
                 </tr>
@@ -609,6 +663,35 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                             <p className={`text-[11px] font-mono truncate ${subText}`}>{u.email}</p>
                           </div>
                         </div>
+                      </td>
+
+                      {/* Plan / Version Switcher */}
+                      <td className="px-5 py-4">
+                        {isSuper ? (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/15 border border-blue-500/30 text-blue-500 text-[10px] font-bold uppercase tracking-wider">
+                              V2 Pro · All Access
+                            </span>
+                            <p className={`text-[10px] ${subText}`}>Unrestricted</p>
+                          </div>
+                        ) : (
+                          <select
+                            value={u.plan || 'free'}
+                            onChange={(e) => requestChangePlan(u, e.target.value)}
+                            title="Switch user plan tier (V1 Free / V2 Beta / V2 Pro)"
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold outline-none cursor-pointer transition-all ${
+                              u.plan === 'pro' || u.plan === 'beta'
+                                ? 'bg-blue-600/10 border-blue-500/30 text-blue-500'
+                                : isDarkMode
+                                ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                            }`}
+                          >
+                            <option value="free">V1 Free</option>
+                            <option value="beta">V2 Beta</option>
+                            <option value="pro">V2 Pro</option>
+                          </select>
+                        )}
                       </td>
 
                       {/* Verification & Account State */}

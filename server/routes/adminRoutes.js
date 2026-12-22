@@ -4,6 +4,7 @@ import {
   getAdminOverview,
   manualVerifyUser,
   updateUserAdminStatus,
+  updateUserPlan,
   deleteUserAndData,
 } from '../controllers/adminController.js';
 
@@ -15,6 +16,7 @@ router.use(protect, requireSuperAdmin);
 router.get('/overview', getAdminOverview);
 router.post('/users/:id/verify', manualVerifyUser);
 router.put('/users/:id/status', updateUserAdminStatus);
+router.put('/users/:id/plan', updateUserPlan);
 router.delete('/users/:id', deleteUserAndData);
 
 export default router;

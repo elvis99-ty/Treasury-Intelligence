@@ -24,6 +24,19 @@ const userSchema = new mongoose.Schema({
         enum: ['user', 'superadmin'],
         default: 'user'
     },
+    plan: {
+        type: String,
+        enum: ['free', 'beta', 'pro'],
+        default: 'free'
+    },
+    planUpdatedAt: {
+        type: Date,
+        default: null
+    },
+    planExpiresAt: {
+        type: Date,
+        default: null
+    },
     isSuspended: {
         type: Boolean,
         default: false

@@ -14,7 +14,7 @@ export const getAdminOverview = async (req, res) => {
   try {
     const [users, accountStats, journalStats, fiscalStats] = await Promise.all([
       User.find({})
-        .select('fullName email role isVerified isOnboarded isSuspended lastLoginAt nodeConfiguration createdAt updatedAt')
+        .select('fullName email role plan planUpdatedAt planExpiresAt isVerified isOnboarded isSuspended lastLoginAt nodeConfiguration createdAt updatedAt')
         .sort({ createdAt: -1 })
         .lean(),
       Account.aggregate([
@@ -73,6 +73,9 @@ export const getAdminOverview = async (req, res) => {
     let suspendedUsers = 0;
     let lockedLedgers = 0;
     let superAdminCount = 0;
+    let freeUsers = 0;
+    let betaUsers = 0;
+    let proUsers = 0;
     let totalAccounts = 0;
     let totalVouchers = 0;
     let postedVouchers = 0;
@@ -89,12 +92,16 @@ export const getAdminOverview = async (req, res) => {
       const isSuspended = Boolean(u.isSuspended);
       const systemLock = Boolean(u.nodeConfiguration?.systemLock);
       const role = u.role || 'user';
+      const plan = role === 'superadmin' ? 'pro' : (u.plan || 'free');
 
       if (isVerified) verifiedUsers += 1;
       if (isOnboarded) onboardedUsers += 1;
       if (isSuspended) suspendedUsers += 1;
       if (systemLock) lockedLedgers += 1;
       if (role === 'superadmin') superAdminCount += 1;
+      if (plan === 'pro') proUsers += 1;
+      else if (plan === 'beta') betaUsers += 1;
+      else freeUsers += 1;
 
       const accountCount = aStat?.total || 0;
       const activeAccountCount = aStat?.active || 0;
@@ -112,6 +119,10 @@ export const getAdminOverview = async (req, res) => {
         fullName: u.fullName,
         email: u.email,
         role,
+        plan,
+        hasProAccess: role === 'superadmin' || plan === 'pro' || plan === 'beta',
+        planUpdatedAt: u.planUpdatedAt || null,
+        planExpiresAt: u.planExpiresAt || null,
         isVerified,
         isOnboarded,
         isSuspended,
@@ -138,6 +149,9 @@ export const getAdminOverview = async (req, res) => {
       kpis: {
         totalUsers,
         superAdminCount,
+        freeUsers,
+        betaUsers,
+        proUsers,
         verifiedUsers,
         pendingVerification: totalUsers - verifiedUsers,
         onboardedUsers,
@@ -328,5 +342,59 @@ export const deleteUserAndData = async (req, res) => {
   } catch (error) {
     console.error('Admin Delete User Error:', error.message);
     res.status(500).json({ message: 'Failed to remove user account.' });
+  }
+};
+
+/**
+ * Promote or Demote a User's Plan Tier (Free | Beta | Pro)
+ * Super Admin accounts always retain unrestricted full access.
+ */
+export const updateUserPlan = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { plan } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid user identifier.' });
+    }
+
+    const allowed = ['free', 'beta', 'pro'];
+    if (!allowed.includes(plan)) {
+      return res.status(400).json({ message: 'Plan must be free, beta, or pro.' });
+    }
+
+    const target = await User.findById(id);
+    if (!target) {
+      return res.status(404).json({ message: 'User account not found.' });
+    }
+
+    if (target.role === 'superadmin' && plan !== 'pro') {
+      return res.status(403).json({
+        message: 'Super Admin accounts have permanent unrestricted access to all features.',
+      });
+    }
+
+    target.plan = plan;
+    target.planUpdatedAt = new Date();
+    await target.save();
+
+    const LABELS = {
+      free: 'V1 Free',
+      beta: 'V2 Beta (Early Access)',
+      pro: 'V2 Pro',
+    };
+
+    res.status(200).json({
+      message: `${target.fullName} switched to ${LABELS[plan]}.`,
+      user: {
+        _id: target._id,
+        email: target.email,
+        plan: target.plan,
+        planUpdatedAt: target.planUpdatedAt,
+      },
+    });
+  } catch (error) {
+    console.error('Admin Update Plan Error:', error.message);
+    res.status(500).json({ message: 'Failed to update user plan tier.' });
   }
 };

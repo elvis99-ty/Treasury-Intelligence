@@ -40,3 +40,26 @@ export const requireSuperAdmin = (req, res, next) => {
   }
   return next();
 };
+
+/**
+ * Plan-tier access guard for V2 Pro / Beta features.
+ * Super Admin accounts are never restricted.
+ */
+export const requirePlan = (...allowedPlans) => (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+  if (req.user.role === 'superadmin') {
+    return next();
+  }
+  const currentPlan = req.user.plan || 'free';
+  if (allowedPlans.includes(currentPlan)) {
+    return next();
+  }
+  return res.status(403).json({
+    message: "This feature requires a Treasury Intelligence Pro or Beta plan.",
+    code: 'PLAN_UPGRADE_REQUIRED',
+    currentPlan,
+    requiredPlans: allowedPlans,
+  });
+};

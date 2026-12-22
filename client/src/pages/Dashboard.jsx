@@ -645,7 +645,13 @@ const Dashboard = () => {
                   {user.fullName || "Admin Node"}
                 </p>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  {user.role === 'superadmin' ? 'Super Admin' : 'Treasury Member'}
+                  {user.role === 'superadmin'
+                    ? 'Super Admin · All Access'
+                    : user.plan === 'pro'
+                    ? 'Treasury Member · V2 Pro'
+                    : user.plan === 'beta'
+                    ? 'Treasury Member · V2 Beta'
+                    : 'Treasury Member · V1 Free'}
                 </p>
               </div>
               <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs border ${
