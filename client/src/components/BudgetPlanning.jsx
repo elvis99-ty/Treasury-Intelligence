@@ -10,11 +10,10 @@ import {
   RefreshCw,
   FileSpreadsheet,
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
   EyeOff,
   Eye,
   Calendar,
+  ShieldCheck,
 } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ConfirmDialog from './ConfirmDialog';
@@ -47,19 +46,18 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // Editable form state for unapproved months
+  // Live reactive input state for unapproved months
   const [formAmounts, setFormAmounts] = useState({});
-  const [expectedIncomeInput, setExpectedIncomeInput] = useState('');
-  const [showOptionalIncome, setShowOptionalIncome] = useState(false);
   const [hideZeroUnbudgeted, setHideZeroUnbudgeted] = useState(false);
 
-  // Confirmation modal
+  // Confirmation modal (uses ConfirmDialog's exact `open` prop!)
   const [confirmState, setConfirmState] = useState({
     open: false,
     title: '',
     message: '',
+    note: '',
     confirmText: 'Confirm',
-    variant: 'primary',
+    variant: 'info',
     onConfirm: null,
   });
 
@@ -86,10 +84,6 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
         map[r.accountCode] = r.budgetedAmount > 0 ? String(r.budgetedAmount) : '';
       });
       setFormAmounts(map);
-      setExpectedIncomeInput(
-        res.budget?.expectedIncome > 0 ? String(res.budget.expectedIncome) : ''
-      );
-      setShowOptionalIncome(Boolean(res.budget?.expectedIncome > 0));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load monthly budget data.');
     } finally {
@@ -131,11 +125,12 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
   };
 
   const handleAmountChange = (code, raw) => {
-    if (raw !== '' && !/^\d*\.?\d{0,2}$/.test(raw)) return;
-    setFormAmounts((prev) => ({ ...prev, [code]: raw }));
+    const cleaned = String(raw).replace(/,/g, '');
+    if (cleaned !== '' && !/^\d*\.?\d{0,2}$/.test(cleaned)) return;
+    setFormAmounts((prev) => ({ ...prev, [code]: cleaned }));
   };
 
-  // Copy Previous Month's Budget directly into the editable form boxes (client-side, fully editable before approving!)
+  // Copy Previous Month's Budget directly into the editable input boxes
   const handleCopyPreviousBudget = () => {
     if (!data) return;
     const prevRows = data.rows || [];
@@ -151,42 +146,40 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
     });
     setFormAmounts(copied);
 
-    if ((data.budget?.prevExpectedIncome || 0) > 0) {
-      setExpectedIncomeInput(String(data.budget.prevExpectedIncome));
-    }
-
     showToast(
-      `Loaded ${data.period.prevLabel} budget into the form — review or edit any amount, then click Approve & Lock.`
+      `Loaded ${data.period.prevLabel} budget — edit any amount you want, then click Approve & Lock Budget.`
     );
   };
 
-  // Single-step Approve & Permanently Lock
+  // Single-step Approve & Permanently Lock with clear loading feedback
   const executeApproveAndLock = async () => {
     if (!data) return;
     setConfirmState((s) => ({ ...s, open: false }));
     setActionLoading({
       message: `Approving & Locking ${data.period.label} Budget...`,
-      submessage: 'Sealing your permanent monthly expense benchmark...',
+      submessage: 'Verifying expense caps and permanently sealing your monthly budget benchmark...',
     });
+
     try {
       const lines = (data.rows || []).map((r) => ({
         accountCode: r.accountCode,
         budgetedAmount: parseFloat(formAmounts[r.accountCode]) || 0,
       }));
-      const expectedIncome =
-        expectedIncomeInput.trim() === '' ? 0 : parseFloat(expectedIncomeInput) || 0;
 
-      const { data: res } = await API.post('/budgets/approve', {
-        fiscalYear: selectedYear,
-        month: selectedMonth,
-        expectedIncome,
-        lines,
-      });
+      // Run API call + brief deliberate seal animation so user clearly sees the lock process
+      const [resObj] = await Promise.all([
+        API.post('/budgets/approve', {
+          fiscalYear: selectedYear,
+          month: selectedMonth,
+          expectedIncome: 0,
+          lines,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 900)),
+      ]);
 
-      showToast(res.message || `${data.period.label} budget approved & locked.`);
       await fetchBudgetData(selectedYear, selectedMonth, true);
-      setActiveSubTab('variance');
       if (onBudgetChanged) onBudgetChanged();
+      showToast(resObj.data?.message || `${data.period.label} budget approved & permanently locked.`);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to approve monthly budget.', 'error');
     } finally {
@@ -246,11 +239,14 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
   const overBudgetItems = data?.insights?.overBudgetItems || [];
   const nearLimitItems = data?.insights?.nearLimitItems || [];
 
+  // Live reactive total & count as user types into expense inputs
   const livePlannedTotal = rows.reduce((s, r) => s + (parseFloat(formAmounts[r.accountCode]) || 0), 0);
-  const liveExpectedIncome = parseFloat(expectedIncomeInput) || 0;
-  const livePlannedSavings = liveExpectedIncome > 0 ? liveExpectedIncome - livePlannedTotal : null;
-  const livePlannedSavingsRate =
-    liveExpectedIncome > 0 ? ((livePlannedSavings / liveExpectedIncome) * 100).toFixed(1) : null;
+  const liveBudgetedCount = rows.filter((r) => (parseFloat(formAmounts[r.accountCode]) || 0) > 0).length;
+
+  // Approved read-only list (sorted highest budget first for clarity)
+  const approvedRows = rows
+    .filter((r) => r.budgetedAmount > 0)
+    .sort((a, b) => b.budgetedAmount - a.budgetedAmount);
 
   const visibleVarianceRows = hideZeroUnbudgeted
     ? rows.filter((r) => r.budgetedAmount > 0 || r.actualAmount > 0)
@@ -414,7 +410,12 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       <div className={`inline-flex p-1 rounded-2xl border ${cardBg}`}>
         {[
           { id: 'variance', label: `Budget vs. Actuals (${data?.period?.label || ''})` },
-          { id: 'planner', label: isLocked ? `Approved Budget (${data?.period?.label || ''})` : `Set Budget (${data?.period?.label || ''})` },
+          {
+            id: 'planner',
+            label: isLocked
+              ? `Approved Budget (${data?.period?.label || ''})`
+              : `Set Budget (${data?.period?.label || ''})`,
+          },
           { id: 'ytd', label: `Year-to-Date (FY ${selectedYear})` },
         ].map((tab) => {
           const active = activeSubTab === tab.id;
@@ -588,7 +589,9 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
             <div className={`p-4 rounded-2xl border flex items-center gap-3 ${cardBg}`}>
               <AlertTriangle size={16} className="text-amber-500 shrink-0" />
               <p className={`text-xs ${mutedText}`}>
-                <strong className={primaryText}>{nearLimitItems.length} categor{nearLimitItems.length > 1 ? 'ies' : 'y'}</strong>{' '}
+                <strong className={primaryText}>
+                  {nearLimitItems.length} categor{nearLimitItems.length > 1 ? 'ies' : 'y'}
+                </strong>{' '}
                 reached 80%+ of monthly budget:{' '}
                 {nearLimitItems.map((i) => `${i.accountName} (${i.percentUsed}%)`).join(', ')}.
               </p>
@@ -732,254 +735,300 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       )}
 
       {/* ================================================================== */}
-      {/* TAB 2: SET / VIEW MONTHLY BUDGET (PERMANENTLY LOCKED ONCE APPROVED)*/}
+      {/* TAB 2: SET BUDGET (EDITABLE) OR APPROVED BUDGET (LOCKED READ-ONLY) */}
       {/* ================================================================== */}
       {activeSubTab === 'planner' && data && (
         <div className="space-y-5">
-          {/* Control Strip */}
-          <div className={`p-5 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${cardBg}`}>
-            <div className="flex items-start gap-3">
-              {isLocked && (
-                <span
-                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 flex items-center gap-1 ${
-                    isDarkMode
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  }`}
-                >
-                  <Lock size={11} />
-                  Approved &amp; Locked
-                </span>
-              )}
-              <div>
-                <h3 className={`text-sm font-bold ${primaryText}`}>
-                  {isLocked
-                    ? `${data.period.label} Approved Expense Budget`
-                    : `Set ${data.period.label} Expense Caps`}
-                </h3>
-                <p className={`text-xs mt-0.5 ${mutedText}`}>
-                  {isLocked
-                    ? 'This monthly budget is permanently locked as your honest benchmark against actual expenses.'
-                    : `Fill your ${data.period.label} spending caps (or copy from ${data.period.prevLabel} and adjust), then click Approve & Lock Budget.`}
-                </p>
-              </div>
-            </div>
-
-            {!isLocked && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyPreviousBudget}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Copy size={13} />
-                  Copy {data.period.prevLabel} Budget
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (livePlannedTotal <= 0) {
-                      showToast('Enter at least one expense budget cap greater than ₦0.00 first.', 'error');
-                      return;
-                    }
-                    setConfirmState({
-                      open: true,
-                      title: `Approve & Lock ${data.period.label} Budget?`,
-                      message: `Total approved expense cap is ${fmt(livePlannedTotal)}. Once approved, ${data.period.label} is permanently locked and cannot be edited — it will serve as your honest benchmark against actual spending.`,
-                      confirmText: 'Approve & Lock Budget',
-                      variant: 'primary',
-                      onConfirm: executeApproveAndLock,
-                    });
-                  }}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
-                >
-                  <Lock size={13} />
-                  Approve &amp; Lock Budget
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Live Planner Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className={`p-4 rounded-2xl border ${cardBg}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {data.period.label} Planned Expense Total
-              </p>
-              <p className={`text-xl font-bold font-mono mt-1 ${primaryText}`}>
-                {fmt(livePlannedTotal)}
-              </p>
-              <p className={`text-[11px] mt-1 ${mutedText}`}>
-                {isLocked ? 'Permanently locked baseline' : 'Sum of all expense caps below'}
-              </p>
-            </div>
-
-            <div className={`p-4 rounded-2xl border ${cardBg}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {data.period.prevLabel} Actual Spent
-              </p>
-              <p className={`text-xl font-bold font-mono mt-1 ${primaryText}`}>
-                {fmt(summary.prevTotalActual)}
-              </p>
-              <p className={`text-[11px] mt-1 ${mutedText}`}>
-                {summary.prevTotalExcess > 0
-                  ? `Included +${fmt(summary.prevTotalExcess)} excess overspend`
-                  : `Prev budget: ${fmt(summary.prevTotalBudgeted)}`}
-              </p>
-            </div>
-
-            <div className={`p-4 rounded-2xl border ${cardBg}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Change vs. {data.period.prevLabel} Actual
-              </p>
-              {(() => {
-                const diff = livePlannedTotal - (summary.prevTotalActual || 0);
-                return (
-                  <>
-                    <p
-                      className={`text-xl font-bold font-mono mt-1 ${
-                        diff <= 0 ? 'text-emerald-500' : 'text-amber-500'
-                      }`}
-                    >
-                      {diff <= 0 ? `-${fmt(Math.abs(diff))}` : `+${fmt(diff)}`}
-                    </p>
-                    <p className={`text-[11px] mt-1 ${mutedText}`}>
-                      {diff < 0
-                        ? 'Planned spending reduction'
-                        : diff > 0
-                        ? 'Higher cap than last month actual'
-                        : 'Matches last month actual'}
-                    </p>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-
-          {/* Collapsible Optional Expected Income Box (strictly optional — budget approves fine without it) */}
-          <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
-            <button
-              type="button"
-              onClick={() => setShowOptionalIncome((v) => !v)}
-              className="w-full px-5 py-3.5 flex items-center justify-between text-left"
-            >
-              <div>
-                <p className={`text-xs font-bold ${primaryText}`}>
-                  Optional: Expected Monthly Income (Not Required)
-                </p>
-                <p className={`text-[11px] ${mutedText}`}>
-                  You can approve your expense budget with this blank — only enter it if you want to preview a Target Savings Rate.
-                </p>
-              </div>
-              {showOptionalIncome ? (
-                <ChevronUp size={16} className={mutedText} />
-              ) : (
-                <ChevronDown size={16} className={mutedText} />
-              )}
-            </button>
-
-            {showOptionalIncome && (
-              <div
-                className={`px-5 py-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <label className={`text-xs font-semibold ${mutedText}`}>Expected Income (₦):</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    disabled={isLocked}
-                    value={expectedIncomeInput}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v !== '' && !/^\d*\.?\d{0,2}$/.test(v)) return;
-                      setExpectedIncomeInput(v);
-                    }}
-                    placeholder="Optional"
-                    className={`w-44 px-3 py-2 rounded-xl border font-mono text-xs font-semibold outline-none ${
-                      isDarkMode
-                        ? 'bg-slate-900 border-slate-700 text-white focus:border-blue-500'
-                        : 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
-                    } ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
-                  />
+          {!isLocked ? (
+            <>
+              {/* Action Control Strip */}
+              <div className={`p-5 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${cardBg}`}>
+                <div>
+                  <h3 className={`text-sm font-bold ${primaryText}`}>
+                    Set {data.period.label} Expense Caps
+                  </h3>
+                  <p className={`text-xs mt-0.5 ${mutedText}`}>
+                    Enter your monthly expense limits below (or copy {data.period.prevLabel}&apos;s budget to edit), then approve to lock permanently.
+                  </p>
                 </div>
-                {liveExpectedIncome > 0 && (
-                  <div className="text-xs">
-                    <span className={mutedText}>Target Savings: </span>
-                    <span
-                      className={`font-mono font-bold ${
-                        livePlannedSavings >= 0 ? 'text-emerald-500' : 'text-rose-500'
-                      }`}
-                    >
-                      {fmt(livePlannedSavings)} ({livePlannedSavingsRate}%)
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
 
-          {/* EXPENSE PLANNING GRID */}
-          <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr
-                    className={`border-b text-[10px] font-bold uppercase tracking-wider text-slate-500 ${
-                      isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyPreviousBudget}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                      isDarkMode
+                        ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    <th className="px-5 py-3">Expense Account (5xxxx)</th>
-                    <th className="px-5 py-3 text-right">{data.period.prevLabel} Budget</th>
-                    <th className="px-5 py-3 text-right">{data.period.prevLabel} Actual</th>
-                    <th className="px-5 py-3 text-right">{data.period.label} Cap (₦)</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/70' : 'divide-slate-100'}`}>
-                  {rows.map((r) => (
-                    <tr key={r.accountCode} className={isDarkMode ? 'hover:bg-slate-800/25' : 'hover:bg-slate-50/70'}>
-                      <td className="px-5 py-3.5">
-                        <span className="font-mono text-[11px] text-slate-500 mr-2">{r.accountCode}</span>
-                        <span className={`font-semibold ${primaryText}`}>{r.accountName}</span>
-                      </td>
-                      <td className={`px-5 py-3.5 text-right font-mono ${mutedText}`}>
-                        {r.prevBudgetAmount > 0 ? fmt(r.prevBudgetAmount) : '—'}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono">
-                        <span className={primaryText}>{fmt(r.prevActualAmount)}</span>
-                        {r.prevExcessAmount > 0 && (
-                          <span className="block text-[10px] font-bold text-rose-500">
-                            +{fmt(r.prevExcessAmount)} over
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          disabled={isLocked}
-                          value={formAmounts[r.accountCode] ?? ''}
-                          onChange={(e) => handleAmountChange(r.accountCode, e.target.value)}
-                          placeholder="0.00"
-                          className={`w-36 text-right font-mono font-semibold px-3 py-1.5 rounded-xl border outline-none transition-all ${
-                            isDarkMode
-                              ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
-                              : 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
-                          } ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    <Copy size={13} />
+                    Copy {data.period.prevLabel} Budget
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (livePlannedTotal <= 0) {
+                        showToast('Enter at least one expense budget cap greater than ₦0.00 first.', 'error');
+                        return;
+                      }
+                      setConfirmState({
+                        open: true,
+                        title: `Approve & Lock ${data.period.label} Budget?`,
+                        message: `You are approving a total monthly expense cap of ${fmt(livePlannedTotal)} across ${liveBudgetedCount} expense categor${liveBudgetedCount === 1 ? 'y' : 'ies'}.`,
+                        note: `Once locked, ${data.period.label}'s budget is permanent and cannot be edited — it will serve as your honest benchmark against actual expenses.`,
+                        confirmText: 'Approve & Lock Budget',
+                        variant: 'info',
+                        onConfirm: executeApproveAndLock,
+                      });
+                    }}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all"
+                  >
+                    <Lock size={13} />
+                    Approve &amp; Lock Budget
+                  </button>
+                </div>
+              </div>
+
+              {/* LIVE REACTIVE BUDGET SUMMARY CARDS (Updates immediately on every keystroke!) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-slate-900 border-blue-500/40' : 'bg-white border-blue-300 shadow-xs'}`}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-blue-500">
+                    {data.period.label} Live Budget Total
+                  </p>
+                  <p className={`text-2xl font-bold font-mono mt-1.5 ${primaryText}`}>
+                    {fmt(livePlannedTotal)}
+                  </p>
+                  <p className={`text-[11px] mt-1 ${mutedText}`}>
+                    {liveBudgetedCount} of {rows.length} expense categories filled
+                  </p>
+                </div>
+
+                <div className={`p-5 rounded-2xl border ${cardBg}`}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {data.period.prevLabel} Actual Spent
+                  </p>
+                  <p className={`text-2xl font-bold font-mono mt-1.5 ${primaryText}`}>
+                    {fmt(summary.prevTotalActual)}
+                  </p>
+                  <p className={`text-[11px] mt-1 ${mutedText}`}>
+                    {summary.prevTotalExcess > 0
+                      ? `Included +${fmt(summary.prevTotalExcess)} excess overspend`
+                      : `Prev budget: ${fmt(summary.prevTotalBudgeted)}`}
+                  </p>
+                </div>
+
+                <div className={`p-5 rounded-2xl border ${cardBg}`}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Change vs. {data.period.prevLabel} Actual
+                  </p>
+                  {(() => {
+                    const diff = livePlannedTotal - (summary.prevTotalActual || 0);
+                    return (
+                      <>
+                        <p
+                          className={`text-2xl font-bold font-mono mt-1.5 ${
+                            diff <= 0 ? 'text-emerald-500' : 'text-amber-500'
+                          }`}
+                        >
+                          {diff <= 0 ? `-${fmt(Math.abs(diff))}` : `+${fmt(diff)}`}
+                        </p>
+                        <p className={`text-[11px] mt-1 ${mutedText}`}>
+                          {diff < 0
+                            ? 'Planned spending reduction'
+                            : diff > 0
+                            ? 'Higher cap than last month actual'
+                            : 'Matches last month actual'}
+                        </p>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* EDITABLE EXPENSE INPUT TABLE (Only shown while month is NOT locked) */}
+              <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr
+                        className={`border-b text-[10px] font-bold uppercase tracking-wider text-slate-500 ${
+                          isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
+                        }`}
+                      >
+                        <th className="px-5 py-3">Expense Account (5xxxx)</th>
+                        <th className="px-5 py-3 text-right">{data.period.prevLabel} Budget</th>
+                        <th className="px-5 py-3 text-right">{data.period.prevLabel} Actual</th>
+                        <th className="px-5 py-3 text-right">{data.period.label} Cap (₦)</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/70' : 'divide-slate-100'}`}>
+                      {rows.map((r) => (
+                        <tr key={r.accountCode} className={isDarkMode ? 'hover:bg-slate-800/25' : 'hover:bg-slate-50/70'}>
+                          <td className="px-5 py-3.5">
+                            <span className="font-mono text-[11px] text-slate-500 mr-2">{r.accountCode}</span>
+                            <span className={`font-semibold ${primaryText}`}>{r.accountName}</span>
+                          </td>
+                          <td className={`px-5 py-3.5 text-right font-mono ${mutedText}`}>
+                            {r.prevBudgetAmount > 0 ? fmt(r.prevBudgetAmount) : '—'}
+                          </td>
+                          <td className="px-5 py-3.5 text-right font-mono">
+                            <span className={primaryText}>{fmt(r.prevActualAmount)}</span>
+                            {r.prevExcessAmount > 0 && (
+                              <span className="block text-[10px] font-bold text-rose-500">
+                                +{fmt(r.prevExcessAmount)} over
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3 text-right">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={formAmounts[r.accountCode] ?? ''}
+                              onChange={(e) => handleAmountChange(r.accountCode, e.target.value)}
+                              placeholder="0.00"
+                              className={`w-36 text-right font-mono font-semibold px-3 py-1.5 rounded-xl border outline-none transition-all ${
+                                isDarkMode
+                                  ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
+                                  : 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
+                              }`}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* LOCKED READ-ONLY APPROVED BUDGET STATEMENT (NO EDITABLE INPUTS!) */
+            <>
+              <div className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardBg}`}>
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                      isDarkMode
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                    }`}
+                  >
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className={`text-sm font-bold ${primaryText}`}>
+                        {data.period.label} Approved Expense Budget
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                          isDarkMode
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        }`}
+                      >
+                        <Lock size={10} />
+                        Permanently Locked
+                      </span>
+                    </div>
+                    <p className={`text-xs mt-1 ${mutedText}`}>
+                      Approved on{' '}
+                      {data.budget.approvedAt
+                        ? new Date(data.budget.approvedAt).toLocaleDateString('en-NG', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : data.period.label}{' '}
+                      · No edits allowed. All postings are tracked against this official benchmark.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-left sm:text-right shrink-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Approved Monthly Cap
+                  </p>
+                  <p className={`text-2xl font-bold font-mono ${primaryText}`}>
+                    {fmt(summary.totalBudgeted)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Read-Only Approved Allocations Table */}
+              <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
+                <div
+                  className={`px-5 py-3.5 border-b flex items-center justify-between ${
+                    isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
+                  <div>
+                    <h4 className={`text-xs font-bold uppercase tracking-wider ${primaryText}`}>
+                      Approved Expense Allocation Breakdown
+                    </h4>
+                    <p className={`text-[11px] ${mutedText}`}>
+                      {approvedRows.length} budgeted expense categor{approvedRows.length === 1 ? 'y' : 'ies'} for {data.period.label}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('variance')}
+                    className="text-xs font-bold text-blue-500 hover:text-blue-400"
+                  >
+                    View Live Spend vs. Budget →
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr
+                        className={`border-b text-[10px] font-bold uppercase tracking-wider text-slate-500 ${
+                          isDarkMode ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200 bg-slate-50/70'
+                        }`}
+                      >
+                        <th className="px-5 py-3">Account Code</th>
+                        <th className="px-5 py-3">Expense Category</th>
+                        <th className="px-5 py-3 w-48">Share of Budget</th>
+                        <th className="px-5 py-3 text-right">Approved Cap (₦)</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/70' : 'divide-slate-100'}`}>
+                      {approvedRows.map((r) => {
+                        const share =
+                          summary.totalBudgeted > 0
+                            ? ((r.budgetedAmount / summary.totalBudgeted) * 100).toFixed(1)
+                            : '0.0';
+                        return (
+                          <tr key={r.accountCode} className={isDarkMode ? 'hover:bg-slate-800/25' : 'hover:bg-slate-50/70'}>
+                            <td className="px-5 py-3.5 font-mono text-slate-500">{r.accountCode}</td>
+                            <td className={`px-5 py-3.5 font-semibold ${primaryText}`}>{r.accountName}</td>
+                            <td className="px-5 py-3.5">
+                              <div className="flex items-center gap-2">
+                                <div className={`flex-1 h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                                  <div
+                                    className="h-full rounded-full bg-blue-600"
+                                    style={{ width: `${Math.min(100, parseFloat(share))}%` }}
+                                  />
+                                </div>
+                                <span className={`font-mono text-[11px] w-11 text-right ${mutedText}`}>
+                                  {share}%
+                                </span>
+                              </div>
+                            </td>
+                            <td className={`px-5 py-3.5 text-right font-mono font-bold ${primaryText}`}>
+                              {fmt(r.budgetedAmount)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1105,11 +1154,12 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
         </div>
       )}
 
-      {/* Custom Institutional Confirmation Modal */}
+      {/* Custom Institutional Confirmation Modal (exact `open` prop!) */}
       <ConfirmDialog
-        isOpen={confirmState.open}
+        open={confirmState.open}
         title={confirmState.title}
         message={confirmState.message}
+        note={confirmState.note}
         confirmText={confirmState.confirmText}
         variant={confirmState.variant}
         isDarkMode={isDarkMode}
