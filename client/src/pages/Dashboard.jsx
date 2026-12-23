@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import API from '../api/axios';
 import { 
-  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown,
+  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target,
   Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff,
   X, FileText, Layers, AlertTriangle, ShieldAlert, Info, CheckCircle2, RefreshCw
 } from 'lucide-react';
@@ -198,7 +198,7 @@ const Dashboard = () => {
     if (['CashBank', 'Customers', 'Vendors', 'Fiscal', 'Journal', 'TrialBalance'].includes(tabId)) {
       setIsTreasuryOpen(true);
     }
-    if (['Analytics', 'BalanceSheet', 'CashFlow', 'Budget'].includes(tabId)) {
+    if (['Analytics', 'BalanceSheet', 'CashFlow'].includes(tabId)) {
       setIsReportsOpen(true);
     }
     setActiveTab(tabId);
@@ -247,7 +247,6 @@ const Dashboard = () => {
     { id: 'Analytics', label: 'Profit & Loss (P&L)' },
     { id: 'BalanceSheet', label: 'Balance Sheet' },
     { id: 'CashFlow', label: 'Cash Flow Statement' },
-    { id: 'Budget', label: 'Monthly Budgets', pro: true },
   ];
 
   const theme = {
@@ -309,7 +308,7 @@ const Dashboard = () => {
             <button
               onClick={() => setIsReportsOpen(!isReportsOpen)}
               className={`flex items-center justify-between w-full px-4 py-3 rounded-xl transition-all group ${
-                isReportsOpen || ['Analytics', 'BalanceSheet', 'CashFlow', 'Budget'].includes(activeTab)
+                isReportsOpen || ['Analytics', 'BalanceSheet', 'CashFlow'].includes(activeTab)
                   ? isDarkMode
                     ? 'text-white'
                     : 'text-blue-600'
@@ -329,23 +328,32 @@ const Dashboard = () => {
                   <button
                     key={mod.id}
                     onClick={() => setActiveTab(mod.id)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-between gap-2 ${
+                    className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
                       activeTab === mod.id ? 'text-blue-500 bg-blue-500/5' : 'text-slate-500 hover:text-slate-400'
                     }`}
                   >
-                    <span className="truncate">{mod.label}</span>
-                    {mod.pro && (
-                      <ProBadge
-                        locked={!hasProAccess(user)}
-                        label="PRO"
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                    {mod.label}
                   </button>
                 ))}
               </div>
             )}
           </div>
+
+          <NavItem
+            isDarkMode={isDarkMode}
+            icon={<Target size={18} />}
+            label="Budget & Planning"
+            active={activeTab === 'Budget'}
+            onClick={() => setActiveTab('Budget')}
+            badge={
+              <ProBadge
+                locked={!hasProAccess(user)}
+                label="PRO"
+                isDarkMode={activeTab === 'Budget' ? true : isDarkMode}
+              />
+            }
+          />
+
           <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="COA & Settings" active={activeTab === 'Settings'} onClick={() => setActiveTab('Settings')} />
 
           {user?.role === 'superadmin' && (
@@ -901,7 +909,7 @@ const Dashboard = () => {
               description="Plan next month's expense limits, see excess overspending at a glance, get live header & journal alerts, and export monthly or YTD variance sheets."
               highlights={[
                 'Plan next month side-by-side against last month’s budget & actual excess',
-                '1-click Copy Previous Month Budget or Seed from Last Month’s Actuals',
+                '1-click Copy Previous Month Budget into editable inputs before approving',
                 'Soft advisory Gate 7 check inside General Journal Validate (never blocks real postings)',
                 'Live Header Alerts when categories hit 80% or go over budget + Excel (.xlsx) export',
               ]}
@@ -951,7 +959,7 @@ const Dashboard = () => {
 };
 
 // HELPER COMPONENTS
-const NavItem = ({ icon, label, active = false, onClick, isDarkMode }) => (
+const NavItem = ({ icon, label, active = false, onClick, isDarkMode, badge = null }) => (
   <button 
     onClick={onClick}
     className={`flex items-center justify-between w-full px-4 py-2.5 rounded-xl transition-all group ${
@@ -962,10 +970,11 @@ const NavItem = ({ icon, label, active = false, onClick, isDarkMode }) => (
         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`}
   >
-    <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-wider">
-      {icon} {label}
+    <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-wider min-w-0">
+      <span className="shrink-0">{icon}</span>
+      <span className="truncate">{label}</span>
     </div>
-    {active && <ChevronRight size={14} />}
+    {badge ? <span className="shrink-0 ml-2">{badge}</span> : active && <ChevronRight size={14} />}
   </button>
 );
 

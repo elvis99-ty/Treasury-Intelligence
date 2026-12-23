@@ -6,10 +6,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Lock,
-  Unlock,
   Copy,
-  History,
-  Save,
   RefreshCw,
   FileSpreadsheet,
   ArrowRight,
@@ -50,12 +47,11 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // Editable draft state for Planner tab
-  const [draftAmounts, setDraftAmounts] = useState({});
-  const [draftExpectedIncome, setDraftExpectedIncome] = useState('');
+  // Editable form state for unapproved months
+  const [formAmounts, setFormAmounts] = useState({});
+  const [expectedIncomeInput, setExpectedIncomeInput] = useState('');
   const [showOptionalIncome, setShowOptionalIncome] = useState(false);
   const [hideZeroUnbudgeted, setHideZeroUnbudgeted] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // Confirmation modal
   const [confirmState, setConfirmState] = useState({
@@ -85,17 +81,15 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       const { data: res } = await API.get(`/budgets?year=${yr}&month=${mo}`);
       setData(res);
 
-      // Hydrate editable planner inputs
       const map = {};
       (res.rows || []).forEach((r) => {
         map[r.accountCode] = r.budgetedAmount > 0 ? String(r.budgetedAmount) : '';
       });
-      setDraftAmounts(map);
-      setDraftExpectedIncome(
+      setFormAmounts(map);
+      setExpectedIncomeInput(
         res.budget?.expectedIncome > 0 ? String(res.budget.expectedIncome) : ''
       );
-      if (res.budget?.expectedIncome > 0) setShowOptionalIncome(true);
-      setHasUnsavedChanges(false);
+      setShowOptionalIncome(Boolean(res.budget?.expectedIncome > 0));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load monthly budget data.');
     } finally {
@@ -106,7 +100,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
   const fetchYtdData = useCallback(async (yr) => {
     setActionLoading({
       message: `Compiling FY ${yr} YTD Budget Report...`,
-      submessage: 'Aggregating all monthly budgets against posted General Ledger expenses...',
+      submessage: 'Aggregating all approved monthly budgets against posted expenses...',
     });
     try {
       const { data: res } = await API.get(`/budgets/ytd?year=${yr}`);
@@ -138,97 +132,63 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
 
   const handleAmountChange = (code, raw) => {
     if (raw !== '' && !/^\d*\.?\d{0,2}$/.test(raw)) return;
-    setDraftAmounts((prev) => ({ ...prev, [code]: raw }));
-    setHasUnsavedChanges(true);
+    setFormAmounts((prev) => ({ ...prev, [code]: raw }));
   };
 
-  const handleSaveDraft = async () => {
+  // Copy Previous Month's Budget directly into the editable form boxes (client-side, fully editable before approving!)
+  const handleCopyPreviousBudget = () => {
     if (!data) return;
+    const prevRows = data.rows || [];
+    const hasPrev = prevRows.some((r) => (Number(r.prevBudgetAmount) || 0) > 0);
+    if (!hasPrev) {
+      showToast(`No approved budget found for ${data.period.prevLabel} to copy from.`, 'error');
+      return;
+    }
+
+    const copied = {};
+    prevRows.forEach((r) => {
+      copied[r.accountCode] = r.prevBudgetAmount > 0 ? String(r.prevBudgetAmount) : '';
+    });
+    setFormAmounts(copied);
+
+    if ((data.budget?.prevExpectedIncome || 0) > 0) {
+      setExpectedIncomeInput(String(data.budget.prevExpectedIncome));
+    }
+
+    showToast(
+      `Loaded ${data.period.prevLabel} budget into the form — review or edit any amount, then click Approve & Lock.`
+    );
+  };
+
+  // Single-step Approve & Permanently Lock
+  const executeApproveAndLock = async () => {
+    if (!data) return;
+    setConfirmState((s) => ({ ...s, open: false }));
     setActionLoading({
-      message: `Saving ${data.period.label} Budget...`,
-      submessage: 'Storing monthly expense caps against your Chart of Accounts...',
+      message: `Approving & Locking ${data.period.label} Budget...`,
+      submessage: 'Sealing your permanent monthly expense benchmark...',
     });
     try {
       const lines = (data.rows || []).map((r) => ({
         accountCode: r.accountCode,
-        budgetedAmount: parseFloat(draftAmounts[r.accountCode]) || 0,
+        budgetedAmount: parseFloat(formAmounts[r.accountCode]) || 0,
       }));
-      const expectedIncome = parseFloat(draftExpectedIncome) || 0;
+      const expectedIncome =
+        expectedIncomeInput.trim() === '' ? 0 : parseFloat(expectedIncomeInput) || 0;
 
-      const { data: res } = await API.put('/budgets', {
+      const { data: res } = await API.post('/budgets/approve', {
         fiscalYear: selectedYear,
         month: selectedMonth,
         expectedIncome,
         lines,
       });
 
-      showToast(res.message || 'Monthly budget saved.');
+      showToast(res.message || `${data.period.label} budget approved & locked.`);
       await fetchBudgetData(selectedYear, selectedMonth, true);
+      setActiveSubTab('variance');
       if (onBudgetChanged) onBudgetChanged();
     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to save monthly budget.', 'error');
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const executeToggleStatus = async (targetStatus) => {
-    setConfirmState((s) => ({ ...s, open: false }));
-    setActionLoading({
-      message: targetStatus === 'Approved' ? 'Approving & Locking Plan...' : 'Unlocking Budget for Revision...',
-      submessage: `Updating ${data?.period?.label} budget baseline...`,
-    });
-    try {
-      // Auto-save unsaved draft numbers right before approving
-      if (targetStatus === 'Approved' && hasUnsavedChanges && data) {
-        const lines = (data.rows || []).map((r) => ({
-          accountCode: r.accountCode,
-          budgetedAmount: parseFloat(draftAmounts[r.accountCode]) || 0,
-        }));
-        await API.put('/budgets', {
-          fiscalYear: selectedYear,
-          month: selectedMonth,
-          expectedIncome: parseFloat(draftExpectedIncome) || 0,
-          lines,
-        });
-      }
-
-      const { data: res } = await API.post('/budgets/status', {
-        fiscalYear: selectedYear,
-        month: selectedMonth,
-        status: targetStatus,
-      });
-
-      showToast(res.message);
-      await fetchBudgetData(selectedYear, selectedMonth, true);
-      if (onBudgetChanged) onBudgetChanged();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to update budget status.', 'error');
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const executeSeed = async (mode) => {
-    setConfirmState((s) => ({ ...s, open: false }));
-    setActionLoading({
-      message:
-        mode === 'previous_budget'
-          ? `Copying ${data?.period?.prevLabel} Budget...`
-          : `Seeding from ${data?.period?.prevLabel} Actuals...`,
-      submessage: 'Populating expense categories for your review...',
-    });
-    try {
-      const { data: res } = await API.post('/budgets/seed', {
-        fiscalYear: selectedYear,
-        month: selectedMonth,
-        mode,
-      });
-      showToast(res.message);
-      await fetchBudgetData(selectedYear, selectedMonth, true);
-      if (onBudgetChanged) onBudgetChanged();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Could not pre-fill monthly budget.', 'error');
+      showToast(err.response?.data?.message || 'Failed to approve monthly budget.', 'error');
     } finally {
       setActionLoading(null);
     }
@@ -263,7 +223,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       <LoadingScreen
         fullScreen={false}
         isDarkMode={isDarkMode}
-        message="Loading Monthly Budget Engine..."
+        message="Loading Budget & Planning..."
         submessage="Comparing your approved expense caps against posted General Ledger actuals..."
       />
     );
@@ -280,15 +240,14 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
     );
   }
 
-  const isLocked = data?.budget?.status === 'Approved';
+  const isLocked = Boolean(data?.budget?.isLocked);
   const rows = data?.rows || [];
   const summary = data?.summary || {};
   const overBudgetItems = data?.insights?.overBudgetItems || [];
   const nearLimitItems = data?.insights?.nearLimitItems || [];
 
-  // Live planner totals from user's editable inputs
-  const livePlannedTotal = rows.reduce((s, r) => s + (parseFloat(draftAmounts[r.accountCode]) || 0), 0);
-  const liveExpectedIncome = parseFloat(draftExpectedIncome) || 0;
+  const livePlannedTotal = rows.reduce((s, r) => s + (parseFloat(formAmounts[r.accountCode]) || 0), 0);
+  const liveExpectedIncome = parseFloat(expectedIncomeInput) || 0;
   const livePlannedSavings = liveExpectedIncome > 0 ? liveExpectedIncome - livePlannedTotal : null;
   const livePlannedSavingsRate =
     liveExpectedIncome > 0 ? ((livePlannedSavings / liveExpectedIncome) * 100).toFixed(1) : null;
@@ -359,10 +318,10 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
             </span>
           </div>
           <h2 className={`text-2xl font-bold tracking-tight mt-1 ${primaryText}`}>
-            Monthly Budget &amp; Overspend Insights
+            Budget &amp; Planning
           </h2>
           <p className={`text-xs mt-1 ${mutedText}`}>
-            Set monthly expense caps, track live excess overspending without blocking real postings, and trim next month&apos;s plan.
+            Set monthly expense caps, track live overspending without blocking postings, and evaluate excess honestly.
           </p>
         </div>
 
@@ -455,7 +414,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       <div className={`inline-flex p-1 rounded-2xl border ${cardBg}`}>
         {[
           { id: 'variance', label: `Budget vs. Actuals (${data?.period?.label || ''})` },
-          { id: 'planner', label: `Plan / Edit Budget (${isLocked ? 'Locked' : 'Draft'})` },
+          { id: 'planner', label: isLocked ? `Approved Budget (${data?.period?.label || ''})` : `Set Budget (${data?.period?.label || ''})` },
           { id: 'ytd', label: `Year-to-Date (FY ${selectedYear})` },
         ].map((tab) => {
           const active = activeSubTab === tab.id;
@@ -493,7 +452,11 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                 {fmt(summary.totalBudgeted)}
               </p>
               <p className={`text-[11px] mt-1 ${mutedText}`}>
-                Status: <strong className={isLocked ? 'text-emerald-500' : 'text-amber-500'}>{data.budget.status}</strong>
+                {isLocked ? (
+                  <span className="text-emerald-500 font-semibold">Approved &amp; Locked</span>
+                ) : (
+                  <span>Not set for {data.period.label}</span>
+                )}
               </p>
             </div>
 
@@ -506,7 +469,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
               </p>
               <p className={`text-[11px] mt-1 ${mutedText}`}>
                 {summary.totalBudgeted > 0
-                  ? `${summary.overallPercentUsed}% of monthly expense cap`
+                  ? `${summary.overallPercentUsed}% of approved monthly cap`
                   : 'No expense caps set yet'}
               </p>
             </div>
@@ -551,14 +514,14 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
           </div>
 
           {/* Empty Budget Callout */}
-          {summary.totalBudgeted <= 0 && (
+          {!isLocked && (
             <div className={`p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardBg}`}>
               <div>
                 <h3 className={`text-sm font-bold ${primaryText}`}>
-                  No expense budget configured for {data.period.label} yet
+                  No approved budget set for {data.period.label} yet
                 </h3>
                 <p className={`text-xs mt-1 ${mutedText}`}>
-                  Set your monthly spending caps in seconds (or copy from {data.period.prevLabel}) so Treasury Intelligence can track overspending and highlight excess automatically.
+                  Enter your monthly spending caps (or copy from {data.period.prevLabel}) and approve to track overspending automatically.
                 </p>
               </div>
               <button
@@ -580,31 +543,22 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                   : 'bg-white border-rose-200 shadow-xs'
               }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/10">
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      isDarkMode ? 'bg-rose-500/15 text-rose-400' : 'bg-rose-50 text-rose-600'
-                    }`}
-                  >
-                    <AlertTriangle size={18} />
-                  </div>
-                  <div>
-                    <h3 className={`text-sm font-bold ${primaryText}`}>
-                      Overspend Excess Detected — Areas to Cut Next Month
-                    </h3>
-                    <p className={`text-xs mt-0.5 ${mutedText}`}>
-                      These categories exceeded your approved {data.period.label} cap. Review them before locking next month&apos;s plan.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={jumpToNextMonthPlanner}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 self-start sm:self-auto"
+              <div className="flex items-start gap-3 pb-4 border-b border-slate-200/10">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isDarkMode ? 'bg-rose-500/15 text-rose-400' : 'bg-rose-50 text-rose-600'
+                  }`}
                 >
-                  Cut in Next Month&apos;s Plan →
-                </button>
+                  <AlertTriangle size={18} />
+                </div>
+                <div>
+                  <h3 className={`text-sm font-bold ${primaryText}`}>
+                    Overspend Excess Detected
+                  </h3>
+                  <p className={`text-xs mt-0.5 ${mutedText}`}>
+                    These categories exceeded your approved {data.period.label} budget cap.
+                  </p>
+                </div>
               </div>
 
               <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -629,7 +583,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
             </div>
           )}
 
-          {/* Near Limit Notice (only if nothing over budget yet) */}
+          {/* Near Limit Notice */}
           {overBudgetItems.length === 0 && nearLimitItems.length > 0 && (
             <div className={`p-4 rounded-2xl border flex items-center gap-3 ${cardBg}`}>
               <AlertTriangle size={16} className="text-amber-500 shrink-0" />
@@ -771,208 +725,84 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                     })
                   )}
                 </tbody>
-                {rows.length > 0 && (
-                  <tfoot>
-                    <tr
-                      className={`border-t font-bold ${
-                        isDarkMode
-                          ? 'border-slate-800 bg-slate-950/70 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-900'
-                      }`}
-                    >
-                      <td className="px-5 py-3.5 uppercase tracking-wider text-[11px]">
-                        Total Monthly Expenses
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono">{fmt(summary.totalBudgeted)}</td>
-                      <td className="px-5 py-3.5 text-right font-mono">{fmt(summary.totalActual)}</td>
-                      <td
-                        className={`px-5 py-3.5 text-right font-mono ${
-                          summary.totalRemaining >= 0 ? 'text-emerald-500' : 'text-rose-500'
-                        }`}
-                      >
-                        {summary.totalRemaining >= 0
-                          ? `+${fmt(summary.totalRemaining)}`
-                          : `-${fmt(Math.abs(summary.totalRemaining))}`}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono text-[11px] text-slate-500">
-                        {summary.overallPercentUsed}% used
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono text-[11px] text-rose-500">
-                        {summary.totalExcessOverspend > 0
-                          ? `+${fmt(summary.totalExcessOverspend)} excess`
-                          : 'Within Cap'}
-                      </td>
-                    </tr>
-                  </tfoot>
-                )}
               </table>
             </div>
           </div>
-
-          {/* Optional Income Reference Strip (only displayed if user configured Expected Income) */}
-          {summary.expectedIncome > 0 && (
-            <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 text-xs ${cardBg}`}>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Optional Income Reference
-                </span>
-                <p className={`font-semibold mt-0.5 ${primaryText}`}>
-                  Expected Income: <span className="font-mono">{fmt(summary.expectedIncome)}</span> · Actual Revenue Posted:{' '}
-                  <span className="font-mono">{fmt(summary.actualRevenue)}</span>
-                </p>
-              </div>
-              <div className="text-right">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Planned Savings / Surplus
-                </span>
-                <p
-                  className={`font-mono font-bold mt-0.5 ${
-                    summary.plannedSavings >= 0 ? 'text-emerald-500' : 'text-rose-500'
-                  }`}
-                >
-                  {fmt(summary.plannedSavings)} ({summary.plannedSavingsRate}%)
-                </p>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
       {/* ================================================================== */}
-      {/* TAB 2: NEXT-MONTH / MONTHLY BUDGET PLANNER                         */}
+      {/* TAB 2: SET / VIEW MONTHLY BUDGET (PERMANENTLY LOCKED ONCE APPROVED)*/}
       {/* ================================================================== */}
       {activeSubTab === 'planner' && data && (
         <div className="space-y-5">
           {/* Control Strip */}
           <div className={`p-5 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${cardBg}`}>
             <div className="flex items-start gap-3">
-              <span
-                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 ${
-                  isLocked
-                    ? isDarkMode
+              {isLocked && (
+                <span
+                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wider shrink-0 mt-0.5 flex items-center gap-1 ${
+                    isDarkMode
                       ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
                       : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : isDarkMode
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
-                    : 'bg-amber-50 border-amber-200 text-amber-700'
-                }`}
-              >
-                {isLocked ? 'Approved & Locked' : 'Draft Plan'}
-              </span>
+                  }`}
+                >
+                  <Lock size={11} />
+                  Approved &amp; Locked
+                </span>
+              )}
               <div>
                 <h3 className={`text-sm font-bold ${primaryText}`}>
-                  Planning {data.period.label} Expense Caps
+                  {isLocked
+                    ? `${data.period.label} Approved Expense Budget`
+                    : `Set ${data.period.label} Expense Caps`}
                 </h3>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
-                  Compare {data.period.prevLabel}&apos;s approved budget &amp; actual excess right beside your new numbers so you know exactly what to cut.
+                  {isLocked
+                    ? 'This monthly budget is permanently locked as your honest benchmark against actual expenses.'
+                    : `Fill your ${data.period.label} spending caps (or copy from ${data.period.prevLabel} and adjust), then click Approve & Lock Budget.`}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {!isLocked && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfirmState({
-                        open: true,
-                        title: `Copy ${data.period.prevLabel} Budget?`,
-                        message: `This will pre-fill ${data.period.label} with the expense caps from ${data.period.prevLabel}. You can still edit any line before approving.`,
-                        confirmText: 'Copy Previous Budget',
-                        variant: 'primary',
-                        onConfirm: () => executeSeed('previous_budget'),
-                      })
-                    }
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
-                      isDarkMode
-                        ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Copy size={13} />
-                    Copy {data.period.prevLabel} Budget
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfirmState({
-                        open: true,
-                        title: `Seed from ${data.period.prevLabel} Actuals?`,
-                        message: `This will fill ${data.period.label} using what you actually spent in ${data.period.prevLabel} so you can trim down each category.`,
-                        confirmText: 'Seed from Actuals',
-                        variant: 'primary',
-                        onConfirm: () => executeSeed('previous_actuals'),
-                      })
-                    }
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
-                      isDarkMode
-                        ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <History size={13} />
-                    Seed from Actuals
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveDraft}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${
-                      isDarkMode
-                        ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
-                        : 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Save size={13} />
-                    Save Draft
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfirmState({
-                        open: true,
-                        title: `Approve & Lock ${data.period.label} Budget?`,
-                        message: `Total approved expense cap is ${fmt(livePlannedTotal)}. Locking keeps your original baseline intact while tracking overspend. You can unlock to revise anytime.`,
-                        confirmText: 'Approve & Lock',
-                        variant: 'primary',
-                        onConfirm: () => executeToggleStatus('Approved'),
-                      })
-                    }
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
-                  >
-                    <Lock size={13} />
-                    Approve &amp; Lock
-                  </button>
-                </>
-              )}
-
-              {isLocked && (
+            {!isLocked && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setConfirmState({
-                      open: true,
-                      title: `Unlock ${data.period.label} Budget for Revision?`,
-                      message: 'Unlocking switches this plan back to Draft so you can modify expense limits.',
-                      confirmText: 'Unlock to Revise',
-                      variant: 'warning',
-                      onConfirm: () => executeToggleStatus('Draft'),
-                    })
-                  }
-                  className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${
+                  onClick={handleCopyPreviousBudget}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
                     isDarkMode
-                      ? 'bg-slate-950 border-slate-700 text-slate-200 hover:bg-slate-800'
-                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                      ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Unlock size={13} />
-                  Unlock to Revise
+                  <Copy size={13} />
+                  Copy {data.period.prevLabel} Budget
                 </button>
-              )}
-            </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (livePlannedTotal <= 0) {
+                      showToast('Enter at least one expense budget cap greater than ₦0.00 first.', 'error');
+                      return;
+                    }
+                    setConfirmState({
+                      open: true,
+                      title: `Approve & Lock ${data.period.label} Budget?`,
+                      message: `Total approved expense cap is ${fmt(livePlannedTotal)}. Once approved, ${data.period.label} is permanently locked and cannot be edited — it will serve as your honest benchmark against actual spending.`,
+                      confirmText: 'Approve & Lock Budget',
+                      variant: 'primary',
+                      onConfirm: executeApproveAndLock,
+                    });
+                  }}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Lock size={13} />
+                  Approve &amp; Lock Budget
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Live Planner Summary Strip */}
@@ -984,9 +814,9 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
               <p className={`text-xl font-bold font-mono mt-1 ${primaryText}`}>
                 {fmt(livePlannedTotal)}
               </p>
-              {hasUnsavedChanges && !isLocked && (
-                <p className="text-[10px] text-amber-500 font-semibold mt-1">Unsaved edits — click Save Draft</p>
-              )}
+              <p className={`text-[11px] mt-1 ${mutedText}`}>
+                {isLocked ? 'Permanently locked baseline' : 'Sum of all expense caps below'}
+              </p>
             </div>
 
             <div className={`p-4 rounded-2xl border ${cardBg}`}>
@@ -1005,7 +835,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
 
             <div className={`p-4 rounded-2xl border ${cardBg}`}>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Planned Change vs. {data.period.prevLabel} Actual
+                Change vs. {data.period.prevLabel} Actual
               </p>
               {(() => {
                 const diff = livePlannedTotal - (summary.prevTotalActual || 0);
@@ -1019,7 +849,11 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                       {diff <= 0 ? `-${fmt(Math.abs(diff))}` : `+${fmt(diff)}`}
                     </p>
                     <p className={`text-[11px] mt-1 ${mutedText}`}>
-                      {diff < 0 ? 'Planned spending reduction' : diff > 0 ? 'Higher cap than last month actual' : 'Matches last month actual'}
+                      {diff < 0
+                        ? 'Planned spending reduction'
+                        : diff > 0
+                        ? 'Higher cap than last month actual'
+                        : 'Matches last month actual'}
                     </p>
                   </>
                 );
@@ -1027,7 +861,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
             </div>
           </div>
 
-          {/* Collapsible Optional Expected Income Box */}
+          {/* Collapsible Optional Expected Income Box (strictly optional — budget approves fine without it) */}
           <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
             <button
               type="button"
@@ -1036,10 +870,10 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
             >
               <div>
                 <p className={`text-xs font-bold ${primaryText}`}>
-                  Optional: Expected Monthly Income / Salary Reference
+                  Optional: Expected Monthly Income (Not Required)
                 </p>
                 <p className={`text-[11px] ${mutedText}`}>
-                  Leave blank if your income varies — only fill this if you also want to see your Target Savings Rate.
+                  You can approve your expense budget with this blank — only enter it if you want to preview a Target Savings Rate.
                 </p>
               </div>
               {showOptionalIncome ? (
@@ -1061,14 +895,13 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                     type="text"
                     inputMode="decimal"
                     disabled={isLocked}
-                    value={draftExpectedIncome}
+                    value={expectedIncomeInput}
                     onChange={(e) => {
                       const v = e.target.value;
                       if (v !== '' && !/^\d*\.?\d{0,2}$/.test(v)) return;
-                      setDraftExpectedIncome(v);
-                      setHasUnsavedChanges(true);
+                      setExpectedIncomeInput(v);
                     }}
-                    placeholder="e.g. 350000"
+                    placeholder="Optional"
                     className={`w-44 px-3 py-2 rounded-xl border font-mono text-xs font-semibold outline-none ${
                       isDarkMode
                         ? 'bg-slate-900 border-slate-700 text-white focus:border-blue-500'
@@ -1131,7 +964,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                           type="text"
                           inputMode="decimal"
                           disabled={isLocked}
-                          value={draftAmounts[r.accountCode] ?? ''}
+                          value={formAmounts[r.accountCode] ?? ''}
                           onChange={(e) => handleAmountChange(r.accountCode, e.target.value)}
                           placeholder="0.00"
                           className={`w-36 text-right font-mono font-semibold px-3 py-1.5 rounded-xl border outline-none transition-all ${
@@ -1164,7 +997,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                 {fmt(ytdData.summary.totalBudgeted)}
               </p>
               <p className={`text-[11px] mt-1 ${mutedText}`}>
-                Across {ytdData.monthsBudgeted} budgeted month{ytdData.monthsBudgeted === 1 ? '' : 's'}
+                Across {ytdData.monthsBudgeted} approved month{ytdData.monthsBudgeted === 1 ? '' : 's'}
               </p>
             </div>
             <div className={`p-5 rounded-2xl border ${cardBg}`}>
@@ -1175,7 +1008,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
                 {fmt(ytdData.summary.totalActual)}
               </p>
               <p className={`text-[11px] mt-1 ${mutedText}`}>
-                {ytdData.summary.overallPercentUsed}% of annual budgeted cap
+                {ytdData.summary.overallPercentUsed}% of annual approved cap
               </p>
             </div>
             <div className={`p-5 rounded-2xl border ${cardBg}`}>

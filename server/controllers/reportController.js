@@ -1341,6 +1341,7 @@ export const getHeaderAlerts = async (req, res) => {
         user: userId,
         fiscalYear: currentYear,
         month: currentMonth,
+        status: 'Approved',
       }).lean();
 
       if (currentBudget && Array.isArray(currentBudget.lines) && currentBudget.lines.length > 0) {

@@ -514,7 +514,12 @@ export const validateJournalEntry = async (req, res) => {
       }
 
       if (draftExpenseByCode.size > 0) {
-        const monthBudget = await Budget.findOne({ user: userId, fiscalYear: bYear, month: bMonth }).lean();
+        const monthBudget = await Budget.findOne({
+          user: userId,
+          fiscalYear: bYear,
+          month: bMonth,
+          status: 'Approved',
+        }).lean();
         if (monthBudget && Array.isArray(monthBudget.lines) && monthBudget.lines.length > 0) {
           const startOfMonth = new Date(Date.UTC(bYear, bMonth - 1, 1, 0, 0, 0, 0));
           const endOfMonth = new Date(Date.UTC(bYear, bMonth, 0, 23, 59, 59, 999));

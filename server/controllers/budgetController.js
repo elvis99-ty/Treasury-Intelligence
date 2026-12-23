@@ -105,6 +105,8 @@ export const getMonthlyBudget = async (req, res) => {
       computePeriodActuals(userId, prevBounds.start, prevBounds.end),
     ]);
 
+    const isApproved = currentBudget?.status === 'Approved';
+
     const currLineMap = new Map(
       (currentBudget?.lines || []).map((l) => [String(l.accountCode), l])
     );
@@ -121,20 +123,23 @@ export const getMonthlyBudget = async (req, res) => {
       const actualAmount = round2(currActuals.expenseByCode.get(code) || 0);
       const prevBudgetAmount = round2(prevLine?.budgetedAmount || 0);
       const prevActualAmount = round2(prevActuals.expenseByCode.get(code) || 0);
-      const prevExcessAmount = prevBudgetAmount > 0 && prevActualAmount > prevBudgetAmount
-        ? round2(prevActualAmount - prevBudgetAmount)
-        : 0;
+      const prevExcessAmount =
+        prevBudgetAmount > 0 && prevActualAmount > prevBudgetAmount
+          ? round2(prevActualAmount - prevBudgetAmount)
+          : 0;
 
       // Positive variance = Remaining under cap (Favorable); Negative = Over Budget (Excess)
       const variance = round2(budgetedAmount - actualAmount);
-      const excessAmount = budgetedAmount > 0 && actualAmount > budgetedAmount
-        ? round2(actualAmount - budgetedAmount)
-        : 0;
-      const percentUsed = budgetedAmount > 0
-        ? round2((actualAmount / budgetedAmount) * 100)
-        : actualAmount > 0
-        ? null
-        : 0;
+      const excessAmount =
+        budgetedAmount > 0 && actualAmount > budgetedAmount
+          ? round2(actualAmount - budgetedAmount)
+          : 0;
+      const percentUsed =
+        budgetedAmount > 0
+          ? round2((actualAmount / budgetedAmount) * 100)
+          : actualAmount > 0
+          ? null
+          : 0;
 
       let status = 'Unbudgeted';
       if (budgetedAmount > 0) {
@@ -178,14 +183,9 @@ export const getMonthlyBudget = async (req, res) => {
       .filter((r) => r.status === 'Near Limit')
       .sort((a, b) => (b.percentUsed || 0) - (a.percentUsed || 0));
 
-    const unbudgetedSpendItems = rows
-      .filter((r) => r.status === 'Unbudgeted Spend')
-      .sort((a, b) => b.actualAmount - a.actualAmount);
-
     const expectedIncome = round2(currentBudget?.expectedIncome || 0);
+    const prevExpectedIncome = round2(prevBudget?.expectedIncome || 0);
     const actualRevenue = round2(currActuals.totalRevenue || 0);
-    const plannedSavings = expectedIncome > 0 ? round2(expectedIncome - totalBudgeted) : null;
-    const plannedSavingsRate = expectedIncome > 0 ? round2((plannedSavings / expectedIncome) * 100) : null;
 
     res.status(200).json({
       period: {
@@ -200,9 +200,11 @@ export const getMonthlyBudget = async (req, res) => {
       budget: {
         _id: currentBudget?._id || null,
         exists: Boolean(currentBudget),
-        status: currentBudget?.status || 'Draft',
+        isLocked: isApproved,
+        status: isApproved ? 'Approved' : 'Not Set',
         approvedAt: currentBudget?.approvedAt || null,
         expectedIncome,
+        prevExpectedIncome,
         notes: currentBudget?.notes || '',
         updatedAt: currentBudget?.updatedAt || null,
       },
@@ -214,11 +216,8 @@ export const getMonthlyBudget = async (req, res) => {
         overallPercentUsed,
         overBudgetCount: overBudgetItems.length,
         nearLimitCount: nearLimitItems.length,
-        unbudgetedSpendCount: unbudgetedSpendItems.length,
         actualRevenue,
         expectedIncome,
-        plannedSavings,
-        plannedSavingsRate,
         prevTotalBudgeted: round2(rows.reduce((s, r) => s + r.prevBudgetAmount, 0)),
         prevTotalActual: round2(rows.reduce((s, r) => s + r.prevActualAmount, 0)),
         prevTotalExcess: round2(rows.reduce((s, r) => s + r.prevExcessAmount, 0)),
@@ -226,7 +225,6 @@ export const getMonthlyBudget = async (req, res) => {
       insights: {
         overBudgetItems,
         nearLimitItems,
-        unbudgetedSpendItems,
       },
       rows,
     });
@@ -236,13 +234,18 @@ export const getMonthlyBudget = async (req, res) => {
   }
 };
 
-// 2. SAVE / UPDATE MONTHLY BUDGET LINES (DRAFT ONLY)
-export const saveMonthlyBudget = async (req, res) => {
+// 2. APPROVE & PERMANENTLY LOCK MONTHLY BUDGET (SINGLE-STEP, IMMUTABLE ONCE APPROVED)
+// Expected Income is strictly optional (defaults to 0).
+export const approveMonthlyBudget = async (req, res) => {
   try {
     const userId = req.user._id;
     const fiscalYear = parseInt(req.body.fiscalYear, 10);
     const month = parseInt(req.body.month, 10);
-    const expectedIncome = Math.max(0, round2(req.body.expectedIncome || 0));
+    const rawIncome = req.body.expectedIncome;
+    const expectedIncome =
+      rawIncome === undefined || rawIncome === null || rawIncome === ''
+        ? 0
+        : Math.max(0, round2(rawIncome));
     const notes = String(req.body.notes || '').trim();
     const rawLines = Array.isArray(req.body.lines) ? req.body.lines : [];
 
@@ -253,7 +256,7 @@ export const saveMonthlyBudget = async (req, res) => {
     const existing = await Budget.findOne({ user: userId, fiscalYear, month });
     if (existing && existing.status === 'Approved') {
       return res.status(403).json({
-        message: "This monthly budget is Approved & Locked. Click 'Unlock to Revise' before editing amounts.",
+        message: `${MONTH_NAMES[month - 1]} ${fiscalYear} budget is permanently Approved & Locked and cannot be edited.`,
       });
     }
 
@@ -267,10 +270,13 @@ export const saveMonthlyBudget = async (req, res) => {
     const accByCode = new Map(userAccounts.map((a) => [String(a.accountCode), a]));
 
     const cleanLines = [];
+    let totalBudgeted = 0;
+
     for (const item of rawLines) {
       const acc = accByCode.get(String(item.accountCode));
       if (!acc) continue;
       const amt = Math.max(0, round2(item.budgetedAmount || 0));
+      totalBudgeted = round2(totalBudgeted + amt);
       cleanLines.push({
         account: acc._id,
         accountCode: acc.accountCode,
@@ -281,159 +287,37 @@ export const saveMonthlyBudget = async (req, res) => {
       });
     }
 
-    const updated = await Budget.findOneAndUpdate(
+    if (totalBudgeted <= 0) {
+      return res.status(400).json({
+        message: "Enter at least one expense budget cap greater than ₦0.00 before approving.",
+      });
+    }
+
+    const saved = await Budget.findOneAndUpdate(
       { user: userId, fiscalYear, month },
       {
         $set: {
           expectedIncome,
           notes,
           lines: cleanLines,
-          status: existing?.status || 'Draft',
+          status: 'Approved',
+          approvedAt: new Date(),
         },
       },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
 
     res.status(200).json({
-      message: `${MONTH_NAMES[month - 1]} ${fiscalYear} budget saved.`,
-      budget: updated,
-    });
-  } catch (error) {
-    console.error("Save Monthly Budget Error:", error.message);
-    res.status(500).json({ message: "Failed to save monthly budget." });
-  }
-};
-
-// 3. APPROVE / LOCK OR UNLOCK MONTHLY BUDGET
-export const toggleBudgetStatus = async (req, res) => {
-  try {
-    const userId = req.user._id;
-    const fiscalYear = parseInt(req.body.fiscalYear, 10);
-    const month = parseInt(req.body.month, 10);
-    const targetStatus = req.body.status; // 'Approved' | 'Draft'
-
-    if (!['Approved', 'Draft'].includes(targetStatus)) {
-      return res.status(400).json({ message: "Invalid budget status. Use 'Approved' or 'Draft'." });
-    }
-
-    const budget = await Budget.findOne({ user: userId, fiscalYear, month });
-    if (!budget) {
-      return res.status(404).json({
-        message: "Save your monthly budget amounts first before approving the plan.",
-      });
-    }
-
-    const totalBudgeted = (budget.lines || []).reduce((s, l) => s + (Number(l.budgetedAmount) || 0), 0);
-    if (targetStatus === 'Approved' && totalBudgeted <= 0) {
-      return res.status(400).json({
-        message: "Enter at least one expense budget cap greater than ₦0.00 before approving.",
-      });
-    }
-
-    budget.status = targetStatus;
-    budget.approvedAt = targetStatus === 'Approved' ? new Date() : null;
-    await budget.save();
-
-    res.status(200).json({
-      message:
-        targetStatus === 'Approved'
-          ? `${MONTH_NAMES[month - 1]} ${fiscalYear} budget approved & locked.`
-          : `${MONTH_NAMES[month - 1]} ${fiscalYear} budget unlocked for revision.`,
-      budget,
-    });
-  } catch (error) {
-    console.error("Toggle Budget Status Error:", error.message);
-    res.status(500).json({ message: "Failed to update budget status." });
-  }
-};
-
-// 4. 1-CLICK SEED FROM PREVIOUS MONTH BUDGET OR PREVIOUS MONTH ACTUALS
-export const seedMonthlyBudget = async (req, res) => {
-  try {
-    const userId = req.user._id;
-    const fiscalYear = parseInt(req.body.fiscalYear, 10);
-    const month = parseInt(req.body.month, 10);
-    const mode = req.body.mode; // 'previous_budget' | 'previous_actuals'
-
-    if (!['previous_budget', 'previous_actuals'].includes(mode)) {
-      return res.status(400).json({ message: "Invalid seed mode." });
-    }
-
-    const existing = await Budget.findOne({ user: userId, fiscalYear, month });
-    if (existing && existing.status === 'Approved') {
-      return res.status(403).json({
-        message: "Unlock this budget first before pre-filling values.",
-      });
-    }
-
-    const prev = getPrevYearMonth(fiscalYear, month);
-    const expenseAccounts = await Account.find({
-      user: userId,
-      isActive: { $ne: false },
-      $or: [{ category: 'Expense' }, { accountCode: /^5/ }],
-    })
-      .sort({ accountCode: 1 })
-      .select('accountCode accountName category')
-      .lean();
-
-    let lines = [];
-    let expectedIncome = existing?.expectedIncome || 0;
-
-    if (mode === 'previous_budget') {
-      const prevBudget = await Budget.findOne({ user: userId, fiscalYear: prev.year, month: prev.month }).lean();
-      if (!prevBudget || !(prevBudget.lines || []).some((l) => (l.budgetedAmount || 0) > 0)) {
-        return res.status(404).json({
-          message: `No saved budget found for ${MONTH_NAMES[prev.month - 1]} ${prev.year} to copy from.`,
-        });
-      }
-      const prevMap = new Map((prevBudget.lines || []).map((l) => [String(l.accountCode), l]));
-      expectedIncome = prevBudget.expectedIncome || 0;
-      lines = expenseAccounts.map((acc) => ({
-        account: acc._id,
-        accountCode: acc.accountCode,
-        accountName: acc.accountName,
-        category: 'Expense',
-        budgetedAmount: round2(prevMap.get(String(acc.accountCode))?.budgetedAmount || 0),
-        note: prevMap.get(String(acc.accountCode))?.note || '',
-      }));
-    } else {
-      const prevBounds = getMonthBounds(prev.year, prev.month);
-      const prevActuals = await computePeriodActuals(userId, prevBounds.start, prevBounds.end);
-      if (prevActuals.totalExpense <= 0) {
-        return res.status(404).json({
-          message: `No posted expenses found in ${MONTH_NAMES[prev.month - 1]} ${prev.year} to seed from.`,
-        });
-      }
-      lines = expenseAccounts.map((acc) => ({
-        account: acc._id,
-        accountCode: acc.accountCode,
-        accountName: acc.accountName,
-        category: 'Expense',
-        budgetedAmount: Math.max(0, round2(prevActuals.expenseByCode.get(String(acc.accountCode)) || 0)),
-        note: '',
-      }));
-    }
-
-    const saved = await Budget.findOneAndUpdate(
-      { user: userId, fiscalYear, month },
-      { $set: { expectedIncome, lines, status: 'Draft' } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
-
-    res.status(200).json({
-      message:
-        mode === 'previous_budget'
-          ? `Copied ${MONTH_NAMES[prev.month - 1]} ${prev.year} budget into ${MONTH_NAMES[month - 1]} ${fiscalYear}.`
-          : `Pre-filled ${MONTH_NAMES[month - 1]} ${fiscalYear} from ${MONTH_NAMES[prev.month - 1]} ${prev.year} actual expenses.`,
+      message: `${MONTH_NAMES[month - 1]} ${fiscalYear} budget approved & permanently locked.`,
       budget: saved,
     });
   } catch (error) {
-    console.error("Seed Budget Error:", error.message);
-    res.status(500).json({ message: "Failed to pre-fill monthly budget." });
+    console.error("Approve Monthly Budget Error:", error.message);
+    res.status(500).json({ message: "Failed to approve and lock monthly budget." });
   }
 };
 
-// 5. YEAR-TO-DATE (YTD) BUDGET VS ACTUALS SUMMARY
+// 3. YEAR-TO-DATE (YTD) BUDGET VS ACTUALS SUMMARY
 export const getYtdBudgetReport = async (req, res) => {
   try {
     const userId = req.user._id;
@@ -452,11 +336,10 @@ export const getYtdBudgetReport = async (req, res) => {
         .sort({ accountCode: 1 })
         .select('accountCode accountName category')
         .lean(),
-      Budget.find({ user: userId, fiscalYear }).sort({ month: 1 }).lean(),
+      Budget.find({ user: userId, fiscalYear, status: 'Approved' }).sort({ month: 1 }).lean(),
       computePeriodActuals(userId, startOfYear, endOfYear),
     ]);
 
-    // Sum budgeted amounts across all months in fiscalYear per accountCode
     const budgetByCode = new Map();
     for (const b of yearBudgets) {
       for (const l of b.lines || []) {
@@ -470,14 +353,16 @@ export const getYtdBudgetReport = async (req, res) => {
       const budgetedAmount = round2(budgetByCode.get(code) || 0);
       const actualAmount = round2(ytdActuals.expenseByCode.get(code) || 0);
       const variance = round2(budgetedAmount - actualAmount);
-      const excessAmount = budgetedAmount > 0 && actualAmount > budgetedAmount
-        ? round2(actualAmount - budgetedAmount)
-        : 0;
-      const percentUsed = budgetedAmount > 0
-        ? round2((actualAmount / budgetedAmount) * 100)
-        : actualAmount > 0
-        ? null
-        : 0;
+      const excessAmount =
+        budgetedAmount > 0 && actualAmount > budgetedAmount
+          ? round2(actualAmount - budgetedAmount)
+          : 0;
+      const percentUsed =
+        budgetedAmount > 0
+          ? round2((actualAmount / budgetedAmount) * 100)
+          : actualAmount > 0
+          ? null
+          : 0;
 
       let status = 'Unbudgeted';
       if (budgetedAmount > 0) {

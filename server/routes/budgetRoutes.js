@@ -2,9 +2,7 @@ import express from 'express';
 import { protect, requirePlan } from '../middleware/authMiddleware.js';
 import {
   getMonthlyBudget,
-  saveMonthlyBudget,
-  toggleBudgetStatus,
-  seedMonthlyBudget,
+  approveMonthlyBudget,
   getYtdBudgetReport,
 } from '../controllers/budgetController.js';
 
@@ -15,8 +13,6 @@ router.use(protect, requirePlan('beta', 'pro'));
 
 router.get('/', getMonthlyBudget);
 router.get('/ytd', getYtdBudgetReport);
-router.put('/', saveMonthlyBudget);
-router.post('/status', toggleBudgetStatus);
-router.post('/seed', seedMonthlyBudget);
+router.post('/approve', approveMonthlyBudget);
 
 export default router;
