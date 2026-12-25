@@ -20,4 +20,24 @@ API.interceptors.request.use((config) => {
   return config;
 });
 
+// Global session guard: auto-logout on expired/invalidated JWT (401) or suspended account (403)
+API.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const code = error?.response?.data?.code;
+    const reqUrl = String(error?.config?.url || '');
+    const isAuthEndpoint = reqUrl.includes('/auth/');
+
+    if (!isAuthEndpoint && (status === 401 || code === 'ACCOUNT_SUSPENDED')) {
+      const hadSession = Boolean(localStorage.getItem('userInfo'));
+      localStorage.removeItem('userInfo');
+      if (hadSession && !window.location.pathname.startsWith('/auth')) {
+        window.location.href = '/auth?mode=login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default API;

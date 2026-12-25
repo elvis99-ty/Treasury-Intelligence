@@ -687,6 +687,29 @@ export const postJournalEntry = async (req, res) => {
       postingPlan.push({ primaryAcc, offsetAcc, debit, credit });
     }
 
+    // ATOMIC CLAIM: Prevents concurrent double-posting race conditions (e.g., rapid double-click / retry)
+    const claimed = await JournalEntry.findOneAndUpdate(
+      { _id: entry._id, user: userId, status: 'Draft' },
+      {
+        $set: {
+          status: 'Posted',
+          postedAt: new Date(),
+          totalDebit: effectiveDebit,
+          totalCredit: effectiveCredit,
+          fiscalYear: entry.fiscalYear,
+          fiscalPeriod: entry.fiscalPeriod,
+          modifiedBy: req.user.fullName || entry.modifiedBy || 'Admin',
+        },
+      },
+      { new: true }
+    );
+
+    if (!claimed) {
+      return res.status(409).json({
+        message: 'Voucher was already posted by another request. Duplicate posting prevented.',
+      });
+    }
+
     // Apply all balance impacts cleanly (handles multiple lines touching the same account via shared cache)
     const modifiedAccounts = new Set();
     for (const step of postingPlan) {
@@ -704,17 +727,9 @@ export const postJournalEntry = async (req, res) => {
       await acc.save();
     }
 
-    // Mark as posted and seal the record with effective totals
-    entry.totalDebit = effectiveDebit;
-    entry.totalCredit = effectiveCredit;
-    entry.status = 'Posted';
-    entry.postedAt = new Date();
-    entry.modifiedBy = req.user.fullName || entry.modifiedBy || 'Admin';
-    await entry.save();
-
     res.status(200).json({
-      message: `Voucher ${entry.batchId || entry.voucherNumber} successfully posted to General Ledger.`,
-      entry,
+      message: `Voucher ${claimed.batchId || claimed.voucherNumber} successfully posted to General Ledger.`,
+      entry: claimed,
     });
   } catch (error) {
     console.error("Posting Engine Error:", error.message);

@@ -4,6 +4,8 @@ import Account from '../models/Account.js';
 import JournalEntry from '../models/JournalEntry.js';
 import FiscalYear from '../models/FiscalYear.js';
 import BankReconciliation from '../models/BankReconciliation.js';
+import Budget from '../models/Budget.js';
+import Feedback from '../models/Feedback.js';
 import pool from '../db.js';
 
 /**
@@ -320,6 +322,8 @@ export const deleteUserAndData = async (req, res) => {
       JournalEntry.deleteMany({ user: target._id }),
       FiscalYear.deleteMany({ user: target._id }),
       BankReconciliation.deleteMany({ user: target._id }),
+      Budget.deleteMany({ user: target._id }),
+      Feedback.deleteMany({ user: target._id }),
     ]);
 
     await User.deleteOne({ _id: target._id });
