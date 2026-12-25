@@ -19,38 +19,63 @@ const initializeTransporter = () => {
 
 initializeTransporter();
 
-export const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
-  // Always log to terminal for local debugging / backup
-  console.log("------------------------------------------");
-  console.log(`[SECURITY PROTOCOL] ${purpose.toUpperCase()} FOR: ${toEmail}`);
-  console.log(`VERIFICATION CODE (OTP): ${otp}`);
-  console.log("------------------------------------------");
+export const sendOtpEmail = async (toEmail, otp, purpose = 'Account Verification') => {
+  // Log OTP only in local development (never print live user codes to production server logs)
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('------------------------------------------');
+    console.log(`[DEV OTP] ${purpose.toUpperCase()} FOR: ${toEmail}`);
+    console.log(`VERIFICATION CODE (OTP): ${otp}`);
+    console.log('------------------------------------------');
+  }
 
   if (!transporter) {
     return { sent: false, reason: 'Email transporter not configured' };
   }
 
-  const subject = purpose === 'Password Recovery' 
-    ? 'Treasury Intelligence - Password Recovery Sequence'
-    : 'Treasury Intelligence - Node Activation Code';
+  const isRecovery = purpose === 'Password Recovery';
+  const subject = isRecovery
+    ? 'Treasury Intelligence — Password Reset Code'
+    : 'Treasury Intelligence — Verify Your Email Address';
+
+  const heading = isRecovery ? 'Password Reset Request' : 'Verify Your Email Address';
+  const bodyCopy = isRecovery
+    ? 'Use the 6-digit verification code below to reset your Treasury Intelligence password:'
+    : 'Welcome to Treasury Intelligence. Enter the 6-digit code below to activate your private financial workspace:';
 
   const htmlContent = `
-    <div style="background-color: #020617; color: #ffffff; padding: 40px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border-radius: 16px; border: 1px solid #1e293b;">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h1 style="color: #3b82f6; font-size: 24px; letter-spacing: -0.05em; margin: 0; text-transform: uppercase;">Treasury Intelligence</h1>
-        <p style="color: #64748b; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; margin-top: 6px;">Secure Financial Ledger</p>
-      </div>
-
-      <div style="background-color: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px;">
-        <p style="color: #94a3b8; font-size: 14px; margin-top: 0;">Use the following 6-digit security sequence to complete your ${purpose.toLowerCase()}:</p>
-        <div style="font-size: 36px; font-weight: 800; letter-spacing: 0.3em; color: #10b981; padding: 16px 0; font-family: monospace;">
-          ${otp}
+    <div style="background-color: #f8fafc; padding: 36px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+      <div style="background-color: #ffffff; color: #0f172a; max-width: 540px; margin: 0 auto; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+        <div style="padding: 28px 32px 20px; border-bottom: 1px solid #f1f5f9; text-align: center;">
+          <h1 style="color: #0f172a; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin: 0;">
+            TREASURY <span style="color: #2563eb;">INTELLIGENCE</span>
+          </h1>
+          <p style="color: #64748b; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; margin: 6px 0 0;">
+            Double-Entry Financial Platform · By Victech
+          </p>
         </div>
-        <p style="color: #64748b; font-size: 12px; margin-bottom: 0;">This code is valid for 10 minutes. Never share this code with anyone.</p>
-      </div>
 
-      <div style="text-align: center; color: #475569; font-size: 11px;">
-        <p style="margin: 0;">If you did not request this sequence, please ignore this transmission.</p>
+        <div style="padding: 28px 32px; text-align: center;">
+          <h2 style="color: #0f172a; font-size: 16px; font-weight: 700; margin: 0 0 10px;">${heading}</h2>
+          <p style="color: #475569; font-size: 13px; line-height: 1.6; margin: 0 0 22px;">
+            ${bodyCopy}
+          </p>
+
+          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 24px; margin: 0 auto 20px; display: inline-block;">
+            <span style="font-size: 32px; font-weight: 800; letter-spacing: 0.28em; color: #2563eb; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">
+              ${otp}
+            </span>
+          </div>
+
+          <p style="color: #64748b; font-size: 12px; margin: 0;">
+            This code expires in <strong>10 minutes</strong>. Never share it with anyone.
+          </p>
+        </div>
+
+        <div style="background-color: #f8fafc; padding: 16px 32px; border-top: 1px solid #f1f5f9; text-align: center;">
+          <p style="color: #94a3b8; font-size: 11px; margin: 0;">
+            If you did not request this email, you can safely ignore it.
+          </p>
+        </div>
       </div>
     </div>
   `;
@@ -62,10 +87,10 @@ export const sendOtpEmail = async (toEmail, otp, purpose = 'Verification') => {
       subject,
       html: htmlContent,
     });
-    console.log(`✉️ Dispatch confirmed: Email sent to ${toEmail} (${info.messageId})`);
+    console.log(`Email dispatched to ${toEmail} (${info.messageId})`);
     return { sent: true, messageId: info.messageId };
   } catch (error) {
-    console.error("⚠️ Email dispatch failure (check SMTP credentials in .env):", error.message);
+    console.error('Email dispatch failure (check SMTP credentials):', error.message);
     return { sent: false, error: error.message };
   }
 };
