@@ -63,32 +63,43 @@ const Dashboard = () => {
     localStorage.setItem('ti_theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
 
+  const alertUserKey = user?._id || user?.email || null;
+
   useEffect(() => {
-    if (!user?._id) return;
+    if (!alertUserKey) return;
     try {
-      const saved = JSON.parse(localStorage.getItem(`ti_read_alerts_${user._id}`) || '[]');
+      const saved = JSON.parse(localStorage.getItem(`ti_read_alerts_${alertUserKey}`) || '[]');
       if (Array.isArray(saved)) setReadAlertKeys(saved);
     } catch {
       setReadAlertKeys([]);
     }
-  }, [user?._id]);
+  }, [alertUserKey]);
 
   const markAlertsRead = useCallback(
     (listToMark) => {
-      if (!user?._id || !Array.isArray(listToMark) || listToMark.length === 0) return;
+      if (!Array.isArray(listToMark) || listToMark.length === 0) return;
       const newKeys = listToMark.map(getAlertKey);
       setReadAlertKeys((prev) => {
         const merged = Array.from(new Set([...prev, ...newKeys])).slice(-100);
-        try {
-          localStorage.setItem(`ti_read_alerts_${user._id}`, JSON.stringify(merged));
-        } catch {
-          // ignore storage errors
+        if (alertUserKey) {
+          try {
+            localStorage.setItem(`ti_read_alerts_${alertUserKey}`, JSON.stringify(merged));
+          } catch {
+            // ignore storage errors
+          }
         }
         return merged;
       });
     },
-    [user?._id]
+    [alertUserKey]
   );
+
+  // If the dropdown is open when refreshed alerts arrive, mark them read automatically too
+  useEffect(() => {
+    if (alertsOpen && alerts.length > 0) {
+      markAlertsRead(alerts);
+    }
+  }, [alertsOpen, alerts, markAlertsRead]);
 
   const unreadAlerts = alerts.filter((a) => !readAlertKeys.includes(getAlertKey(a)));
 

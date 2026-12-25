@@ -55,6 +55,7 @@ export const getDashboardData = async (req, res) => {
     const resolvedPlan = resolvedRole === 'superadmin' ? 'pro' : (mongoUser?.plan || 'free');
 
     res.status(200).json({
+      _id: userId,
       fullName: mongoUser?.fullName || req.user.fullName,
       email: userEmail,
       role: resolvedRole,
