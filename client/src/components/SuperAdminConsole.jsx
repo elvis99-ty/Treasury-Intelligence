@@ -22,6 +22,9 @@ import {
   Crown,
   KeyRound,
   FileSpreadsheet,
+  MessageSquare,
+  Copy,
+  Check,
 } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ConfirmDialog from './ConfirmDialog';
@@ -76,6 +79,16 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
+  // Admin Console sub-tabs: Users & Platform Health vs User Feedback & Complaints
+  const [adminTab, setAdminTab] = useState('overview'); // 'overview' | 'feedback'
+  const [feedbackInbox, setFeedbackInbox] = useState({ summary: {}, items: [] });
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [fbSearch, setFbSearch] = useState('');
+  const [fbStatusFilter, setFbStatusFilter] = useState('ALL');
+  const [fbCategoryFilter, setFbCategoryFilter] = useState('ALL');
+  const [noteDrafts, setNoteDrafts] = useState({});
+  const [copiedId, setCopiedId] = useState(null);
+
   const [confirmState, setConfirmState] = useState({
     open: false,
     title: '',
@@ -85,6 +98,26 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
     variant: 'warning',
     onConfirm: null,
   });
+
+  const fetchFeedbackInbox = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setFeedbackLoading(true);
+    try {
+      const res = await API.get('/admin/feedback');
+      setFeedbackInbox(res.data || { summary: {}, items: [] });
+      const drafts = {};
+      (res.data?.items || []).forEach((it) => {
+        drafts[it._id] = it.adminNote || '';
+      });
+      setNoteDrafts(drafts);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to load user feedback inbox.',
+      });
+    } finally {
+      if (showSpinner) setFeedbackLoading(false);
+    }
+  }, []);
 
   const fetchOverview = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -103,7 +136,56 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
   useEffect(() => {
     fetchOverview(true);
-  }, [fetchOverview]);
+    fetchFeedbackInbox(false);
+  }, [fetchOverview, fetchFeedbackInbox]);
+
+  const handleUpdateFeedbackStatus = async (item, newStatus) => {
+    setFeedback(null);
+    setActionMessage(`Updating ticket to ${newStatus}...`);
+    setActionLoading(true);
+    try {
+      const res = await API.put(`/admin/feedback/${item._id}`, {
+        status: newStatus,
+        adminNote: noteDrafts[item._id] ?? item.adminNote ?? '',
+      });
+      setFeedback({
+        type: 'success',
+        text: res.data?.message || `Ticket marked as ${newStatus}.`,
+      });
+      await fetchFeedbackInbox(false);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to update feedback status.',
+      });
+    } finally {
+      setActionLoading(false);
+      setActionMessage('');
+    }
+  };
+
+  const handleCopyEmail = (id, email) => {
+    if (!email) return;
+    navigator.clipboard?.writeText(email);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const filteredFeedback = useMemo(() => {
+    const q = fbSearch.trim().toLowerCase();
+    return (feedbackInbox.items || []).filter((it) => {
+      if (fbStatusFilter !== 'ALL' && it.status !== fbStatusFilter) return false;
+      if (fbCategoryFilter !== 'ALL' && it.category !== fbCategoryFilter) return false;
+      if (!q) return true;
+      return (
+        String(it.senderEmail || '').toLowerCase().includes(q) ||
+        String(it.senderName || '').toLowerCase().includes(q) ||
+        String(it.subject || '').toLowerCase().includes(q) ||
+        String(it.message || '').toLowerCase().includes(q) ||
+        String(it.module || '').toLowerCase().includes(q)
+      );
+    });
+  }, [feedbackInbox.items, fbSearch, fbStatusFilter, fbCategoryFilter]);
 
   const closeConfirm = () => {
     setConfirmState((prev) => ({ ...prev, open: false, onConfirm: null }));
@@ -359,7 +441,10 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
           <button
             type="button"
-            onClick={() => fetchOverview(true)}
+            onClick={() => {
+              fetchOverview(true);
+              fetchFeedbackInbox(false);
+            }}
             className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all"
           >
             <RefreshCw size={14} />
@@ -368,13 +453,59 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
         </div>
       </div>
 
+      {/* ADMIN SECTION TABS */}
+      <div className={`inline-flex p-1 rounded-2xl border ${cardBg}`}>
+        <button
+          type="button"
+          onClick={() => setAdminTab('overview')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            adminTab === 'overview'
+              ? 'bg-blue-600 text-white'
+              : isDarkMode
+              ? 'text-slate-400 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Users size={14} />
+          Users &amp; Platform Health
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAdminTab('feedback');
+            fetchFeedbackInbox(true);
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            adminTab === 'feedback'
+              ? 'bg-blue-600 text-white'
+              : isDarkMode
+              ? 'text-slate-400 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <MessageSquare size={14} />
+          User Feedback &amp; Complaints
+          {(feedbackInbox.summary?.openCount || 0) > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                adminTab === 'feedback'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-600 text-white'
+              }`}
+            >
+              {feedbackInbox.summary.openCount}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* FEEDBACK BANNER */}
       {feedback && (
         <div
           className={`px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-xs font-semibold ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -391,6 +522,8 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
         </div>
       )}
 
+      {adminTab === 'overview' && (
+      <>
       {/* PRIVACY & SYSTEM HEALTH STRIP */}
       <div className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 ${cardBg}`}>
         <div className="flex items-center gap-3">
@@ -877,6 +1010,263 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
           isDarkMode={isDarkMode}
         />
       </div>
+      </>
+      )}
+
+      {/* USER FEEDBACK & COMPLAINTS INBOX TAB */}
+      {adminTab === 'feedback' && (
+        <div className="space-y-5">
+          {/* 4 Feedback KPI Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className={`p-5 rounded-2xl border ${cardBg}`}>
+              <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Total Submissions</p>
+              <p className={`text-2xl font-bold font-mono mt-1.5 ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+                {feedbackInbox.summary?.total || 0}
+              </p>
+            </div>
+            <div className={`p-5 rounded-2xl border ${cardBg}`}>
+              <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Open / Unreviewed</p>
+              <p className="text-2xl font-bold font-mono mt-1.5 text-amber-500">
+                {feedbackInbox.summary?.openCount || 0}
+              </p>
+            </div>
+            <div className={`p-5 rounded-2xl border ${cardBg}`}>
+              <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Bugs &amp; Complaints</p>
+              <p className="text-2xl font-bold font-mono mt-1.5 text-rose-500">
+                {feedbackInbox.summary?.bugOrComplaintCount || 0}
+              </p>
+            </div>
+            <div className={`p-5 rounded-2xl border ${cardBg}`}>
+              <p className={`text-[10px] font-bold uppercase tracking-widest ${subText}`}>Resolved</p>
+              <p className="text-2xl font-bold font-mono mt-1.5 text-emerald-500">
+                {feedbackInbox.summary?.resolvedCount || 0}
+              </p>
+            </div>
+          </div>
+
+          {/* Filters & Search Bar */}
+          <div className={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${cardBg}`}>
+            <div className="relative flex-1 max-w-md">
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={fbSearch}
+                onChange={(e) => setFbSearch(e.target.value)}
+                placeholder="Search by sender email, name, subject, or module..."
+                className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none ${
+                  isDarkMode
+                    ? 'bg-slate-950 border-slate-800 text-white focus:border-blue-500'
+                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-600 focus:bg-white'
+                }`}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={fbStatusFilter}
+                onChange={(e) => setFbStatusFilter(e.target.value)}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold outline-none ${
+                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="Reviewed">Reviewed</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+
+              <select
+                value={fbCategoryFilter}
+                onChange={(e) => setFbCategoryFilter(e.target.value)}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold outline-none ${
+                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="ALL">All Types</option>
+                <option value="Bug / Issue">Bug / Issue</option>
+                <option value="Complaint">Complaint</option>
+                <option value="Feature Suggestion">Feature Suggestion</option>
+                <option value="General Feedback">General Feedback</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Feedback List */}
+          {feedbackLoading ? (
+            <div className={`p-10 rounded-2xl border text-center text-xs ${cardBg} ${subText}`}>
+              Loading user feedback &amp; complaints...
+            </div>
+          ) : filteredFeedback.length === 0 ? (
+            <div className={`p-12 rounded-2xl border text-center space-y-2 ${cardBg}`}>
+              <MessageSquare size={26} className="mx-auto text-slate-400" />
+              <p className="text-sm font-bold">No matching feedback yet</p>
+              <p className={`text-xs ${subText}`}>
+                Submissions from your users (with their verified email address) will appear right here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredFeedback.map((item) => {
+                const statusBadge =
+                  item.status === 'Resolved'
+                    ? isDarkMode
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : item.status === 'Reviewed'
+                    ? isDarkMode
+                      ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                    : isDarkMode
+                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                    : 'bg-amber-50 text-amber-700 border-amber-200';
+
+                const catBadge =
+                  item.category === 'Bug / Issue' || item.category === 'Complaint'
+                    ? isDarkMode
+                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                    : isDarkMode
+                    ? 'bg-slate-950 text-slate-300 border-slate-800'
+                    : 'bg-slate-100 text-slate-700 border-slate-200';
+
+                return (
+                  <div key={item._id} className={`p-5 rounded-2xl border space-y-4 ${cardBg}`}>
+                    {/* Header Row: Sender Email & Badges */}
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${statusBadge}`}>
+                            {item.status}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${catBadge}`}>
+                            {item.category}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-mono ${
+                              isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {item.module || 'General'}
+                          </span>
+                          <span className={`text-[11px] flex items-center gap-1 ${subText}`}>
+                            <Clock size={11} />
+                            {formatDateTime(item.createdAt)}
+                          </span>
+                        </div>
+
+                        <h4 className={`text-sm font-bold ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+                          {item.subject}
+                        </h4>
+                      </div>
+
+                      {/* Sender Identity & Clickable Email */}
+                      <div
+                        className={`px-3.5 py-2.5 rounded-xl border flex items-center gap-3 shrink-0 ${
+                          isDarkMode ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className={`text-xs font-bold truncate ${!isDarkMode ? 'text-slate-900' : 'text-white'}`}>
+                            {item.senderName}
+                            <span className="ml-1.5 text-[9px] uppercase font-mono text-slate-500">
+                              ({item.senderPlan || 'free'})
+                            </span>
+                          </p>
+                          <a
+                            href={`mailto:${item.senderEmail}?subject=${encodeURIComponent(`Re: ${item.subject} — Treasury Intelligence`)}`}
+                            className="text-[11px] font-mono text-blue-600 hover:underline flex items-center gap-1 mt-0.5"
+                            title="Reply via email"
+                          >
+                            <Mail size={11} />
+                            {item.senderEmail}
+                          </a>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyEmail(item._id, item.senderEmail)}
+                          className={`p-1.5 rounded-lg border transition-all ${
+                            isDarkMode
+                              ? 'border-slate-800 text-slate-400 hover:text-white'
+                              : 'border-slate-200 bg-white text-slate-500 hover:text-slate-900'
+                          }`}
+                          title="Copy sender email"
+                        >
+                          {copiedId === item._id ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Message Body */}
+                    <p
+                      className={`text-xs leading-relaxed whitespace-pre-wrap p-3.5 rounded-xl border ${
+                        isDarkMode
+                          ? 'bg-slate-950/70 border-slate-800/80 text-slate-300'
+                          : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                      }`}
+                    >
+                      {item.message}
+                    </p>
+
+                    {/* Admin Note & Status Controls */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                      <input
+                        type="text"
+                        value={noteDrafts[item._id] ?? ''}
+                        onChange={(e) =>
+                          setNoteDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
+                        }
+                        placeholder="Optional response / note (visible to user in My Submissions)..."
+                        className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                          isDarkMode
+                            ? 'bg-slate-950 border-slate-800 text-slate-200 focus:border-blue-500'
+                            : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-blue-600 focus:bg-white'
+                        }`}
+                      />
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {item.status !== 'Reviewed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateFeedbackStatus(item, 'Reviewed')}
+                            className={`px-3 py-2 rounded-xl border text-[11px] font-bold transition-all ${
+                              isDarkMode
+                                ? 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Mark Reviewed
+                          </button>
+                        )}
+                        {item.status !== 'Resolved' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateFeedbackStatus(item, 'Resolved')}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-all"
+                          >
+                            Mark Resolved
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateFeedbackStatus(item, 'Open')}
+                            className={`px-3 py-2 rounded-xl border text-[11px] font-bold transition-all ${
+                              isDarkMode
+                                ? 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Reopen
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Custom Branded Confirmation Modal */}
       <ConfirmDialog

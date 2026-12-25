@@ -72,6 +72,7 @@ function App() {
   }, [location.pathname]); 
 
   const isTreasuryView = location.pathname.startsWith('/dashboard');
+  const savedDashboardDark = localStorage.getItem('ti_theme') === 'dark';
 
   // Initializing View
   if (isVerifying) {
@@ -79,13 +80,13 @@ function App() {
       <LoadingScreen
         message="Verifying Session..."
         submessage="Loading your Treasury Intelligence workspace..."
-        isDarkMode={isTreasuryView}
+        isDarkMode={isTreasuryView && savedDashboardDark}
       />
     );
   }
 
   return (
-    <div className={`min-h-screen selection:bg-blue-500/20 ${isTreasuryView ? 'bg-slate-950' : 'bg-white'}`}>
+    <div className={`min-h-screen selection:bg-blue-500/20 ${isTreasuryView && savedDashboardDark ? 'bg-slate-950' : 'bg-white'}`}>
       {/* Hide Navbar only when inside the Dashboard layout */}
       {!isTreasuryView && <Navbar />}
       

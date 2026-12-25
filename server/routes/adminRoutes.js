@@ -7,6 +7,10 @@ import {
   updateUserPlan,
   deleteUserAndData,
 } from '../controllers/adminController.js';
+import {
+  getAllFeedbackAdmin,
+  updateFeedbackStatusAdmin,
+} from '../controllers/feedbackController.js';
 
 const router = express.Router();
 
@@ -18,5 +22,7 @@ router.post('/users/:id/verify', manualVerifyUser);
 router.put('/users/:id/status', updateUserAdminStatus);
 router.put('/users/:id/plan', updateUserPlan);
 router.delete('/users/:id', deleteUserAndData);
+router.get('/feedback', getAllFeedbackAdmin);
+router.put('/feedback/:id', updateFeedbackStatusAdmin);
 
 export default router;

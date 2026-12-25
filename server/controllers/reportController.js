@@ -2,6 +2,7 @@ import JournalEntry from '../models/JournalEntry.js';
 import Account from '../models/Account.js';
 import FiscalYear from '../models/FiscalYear.js';
 import Budget from '../models/Budget.js';
+import Feedback from '../models/Feedback.js';
 import { computePeriodActuals } from './budgetController.js';
 
 // 1. MONTHLY & YEAR-TO-DATE PROFIT & LOSS (INCOME STATEMENT) + 12-MONTH TREND
@@ -1388,6 +1389,21 @@ export const getHeaderAlerts = async (req, res) => {
             actionLabel: 'Open Budget',
           });
         }
+      }
+    }
+
+    // 8. Super Admin: Open User Feedback / Complaints
+    if (req.user.role === 'superadmin') {
+      const openFeedbackCount = await Feedback.countDocuments({ status: 'Open' });
+      if (openFeedbackCount > 0) {
+        alerts.push({
+          id: 'admin-open-feedback',
+          severity: 'info',
+          title: `${openFeedbackCount} New User Feedback / Complaint${openFeedbackCount > 1 ? 's' : ''}`,
+          message: 'Users have submitted suggestions or issues waiting in your Super Admin inbox.',
+          targetTab: 'SuperAdmin',
+          actionLabel: 'Open Inbox',
+        });
       }
     }
 

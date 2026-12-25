@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import API from '../api/axios';
 import { 
   LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target,
-  Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff,
+  Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff, MessageSquarePlus,
   X, FileText, Layers, AlertTriangle, ShieldAlert, Info, CheckCircle2, RefreshCw
 } from 'lucide-react';
 import GeneralJournal from './GeneralJournal';
@@ -19,8 +19,11 @@ import SuperAdminConsole from '../components/SuperAdminConsole';
 import BudgetPlanning from '../components/BudgetPlanning';
 import ProFeatureGate, { ProBadge, hasProAccess } from '../components/ProFeatureGate';
 import VoucherDetailModal from '../components/VoucherDetailModal';
+import FeedbackModal from '../components/FeedbackModal';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
+
+const getAlertKey = (a) => `${a.id}|${a.title}|${a.amount ?? ''}|${a.message || ''}`;
 
 const Dashboard = () => {
   const [user, setUser] = useState(null);
@@ -28,11 +31,15 @@ const Dashboard = () => {
   const [activeTab, setActiveTab] = useState('Overview');
   const [isTreasuryOpen, setIsTreasuryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(true);
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  // Default to Light Mode on login; user can toggle Night Mode anytime (persisted in localStorage)
+  const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ti_theme') === 'dark');
   const [balancesHidden, setBalancesHidden] = useState(false);
   const [overviewData, setOverviewData] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // User Feedback / Complaint Modal
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   // Global Ledger Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,14 +49,48 @@ const Dashboard = () => {
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  // Live Header Alerts state
+  // Live Header Alerts state + Read tracking (clears badge once viewed!)
   const [alerts, setAlerts] = useState([]);
+  const [readAlertKeys, setReadAlertKeys] = useState([]);
   const [alertsLoading, setAlertsLoading] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const alertsContainerRef = useRef(null);
 
   // Clickable Voucher Detail Modal state (used by Overview Recent Transactions & Global Search)
   const [selectedVoucherId, setSelectedVoucherId] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem('ti_theme', isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!user?._id) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(`ti_read_alerts_${user._id}`) || '[]');
+      if (Array.isArray(saved)) setReadAlertKeys(saved);
+    } catch {
+      setReadAlertKeys([]);
+    }
+  }, [user?._id]);
+
+  const markAlertsRead = useCallback(
+    (listToMark) => {
+      if (!user?._id || !Array.isArray(listToMark) || listToMark.length === 0) return;
+      const newKeys = listToMark.map(getAlertKey);
+      setReadAlertKeys((prev) => {
+        const merged = Array.from(new Set([...prev, ...newKeys])).slice(-100);
+        try {
+          localStorage.setItem(`ti_read_alerts_${user._id}`, JSON.stringify(merged));
+        } catch {
+          // ignore storage errors
+        }
+        return merged;
+      });
+    },
+    [user?._id]
+  );
+
+  const unreadAlerts = alerts.filter((a) => !readAlertKeys.includes(getAlertKey(a)));
 
   useEffect(() => {
     const syncDashboardData = async () => {
@@ -215,8 +256,9 @@ const Dashboard = () => {
   if (isLoggingOut) {
     return (
       <LoadingScreen
-        message="Terminating Security Session..."
-        submessage="Sealing cryptographic session tokens and clearing local cache..."
+        isDarkMode={isDarkMode}
+        message="Signing Out..."
+        submessage="Closing your session safely..."
       />
     );
   }
@@ -225,8 +267,9 @@ const Dashboard = () => {
   if (loading) {
     return (
       <LoadingScreen
-        message="Synchronizing Treasury Nodes..."
-        submessage="Connecting to live ledger nodes, chart of accounts, and financial vouchers..."
+        isDarkMode={isDarkMode}
+        message="Loading Your Workspace..."
+        submessage="Syncing your accounts, balances, and financial statements..."
       />
     );
   }
@@ -372,9 +415,20 @@ const Dashboard = () => {
           )}
         </nav>
 
-        <div className={`p-4 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
-          <button onClick={handleLogout} className="flex items-center gap-3 w-full px-4 py-3 text-slate-500 hover:text-red-500 rounded-xl transition-all text-sm font-bold uppercase">
-            <LogOut size={18} /> Logout
+        <div className={`p-4 border-t space-y-1 ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
+          <button
+            type="button"
+            onClick={() => setFeedbackOpen(true)}
+            className={`flex items-center gap-3 w-full px-4 py-2.5 rounded-xl transition-all text-xs font-bold uppercase tracking-wider ${
+              isDarkMode
+                ? 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <MessageSquarePlus size={17} /> Feedback &amp; Support
+          </button>
+          <button onClick={handleLogout} className="flex items-center gap-3 w-full px-4 py-2.5 text-slate-500 hover:text-red-500 rounded-xl transition-all text-xs font-bold uppercase tracking-wider">
+            <LogOut size={17} /> Logout
           </button>
         </div>
       </aside>
@@ -546,11 +600,14 @@ const Dashboard = () => {
                 onClick={() => {
                   const next = !alertsOpen;
                   setAlertsOpen(next);
-                  if (next) fetchAlerts();
+                  if (next) {
+                    markAlertsRead(alerts);
+                    fetchAlerts();
+                  }
                 }}
                 className={`p-2 rounded-lg border transition-all relative ${
                   alertsOpen
-                    ? 'border-blue-500/50 bg-slate-500/10 text-slate-400'
+                    ? 'border-blue-500/50 bg-slate-500/10 text-blue-600'
                     : isDarkMode
                     ? 'border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-blue-400'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-blue-600'
@@ -558,17 +615,17 @@ const Dashboard = () => {
                 title="Live Treasury Alerts"
               >
                 <Bell size={18} />
-                {alerts.length > 0 && (
+                {unreadAlerts.length > 0 && (
                   <span
                     className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center text-white shadow ${
-                      alerts.some((a) => a.severity === 'danger')
+                      unreadAlerts.some((a) => a.severity === 'danger')
                         ? 'bg-rose-600'
-                        : alerts.some((a) => a.severity === 'warning')
+                        : unreadAlerts.some((a) => a.severity === 'warning')
                         ? 'bg-amber-500 text-slate-950'
                         : 'bg-blue-600'
                     }`}
                   >
-                    {alerts.length}
+                    {unreadAlerts.length}
                   </span>
                 )}
               </button>
@@ -582,25 +639,40 @@ const Dashboard = () => {
                   <div className={`px-4 py-3 border-b flex items-center justify-between ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50'}`}>
                     <div>
                       <p className="text-xs font-black uppercase tracking-wider">Treasury Alerts</p>
-                      <p className="text-[10px] text-slate-500">Live ledger &amp; fiscal notifications</p>
+                      <p className="text-[10px] text-slate-500">
+                        {unreadAlerts.length > 0
+                          ? `${unreadAlerts.length} unread notification${unreadAlerts.length > 1 ? 's' : ''}`
+                          : 'All notifications read'}
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={fetchAlerts}
-                      disabled={alertsLoading}
-                      className={`p-1.5 rounded-lg transition-colors ${isDarkMode ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-200 text-slate-500'}`}
-                      title="Refresh alerts"
-                    >
-                      <RefreshCw size={13} className={alertsLoading ? 'animate-spin text-blue-500' : ''} />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {unreadAlerts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => markAlertsRead(alerts)}
+                          className="text-[10px] font-bold text-blue-600 hover:text-blue-500 px-2 py-1 rounded-lg"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={fetchAlerts}
+                        disabled={alertsLoading}
+                        className={`p-1.5 rounded-lg transition-colors ${isDarkMode ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-200 text-slate-500'}`}
+                        title="Refresh alerts"
+                      >
+                        <RefreshCw size={13} className={alertsLoading ? 'animate-spin text-blue-500' : ''} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/40">
+                  <div className={`max-h-96 overflow-y-auto divide-y ${isDarkMode ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
                     {alertsLoading && alerts.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-400">Checking ledger health...</div>
                     ) : alerts.length === 0 ? (
                       <div className="p-6 text-center space-y-2">
-                        <CheckCircle2 size={26} className="mx-auto text-emerald-400" />
+                        <CheckCircle2 size={26} className="mx-auto text-emerald-500" />
                         <p className="text-xs font-bold">All Clear!</p>
                         <p className="text-[11px] text-slate-500">
                           No unposted drafts, locked periods, or outstanding warnings right now.
@@ -608,12 +680,13 @@ const Dashboard = () => {
                       </div>
                     ) : (
                       alerts.map((alert) => {
+                        const isUnread = !readAlertKeys.includes(getAlertKey(alert));
                         const sevStyle =
                           alert.severity === 'danger'
-                            ? { icon: ShieldAlert, wrap: 'bg-rose-500/15 text-rose-400' }
+                            ? { icon: ShieldAlert, wrap: 'bg-rose-500/15 text-rose-500' }
                             : alert.severity === 'warning'
-                            ? { icon: AlertTriangle, wrap: 'bg-slate-500/10 text-amber-500' }
-                            : { icon: Info, wrap: 'bg-blue-500/15 text-blue-400' };
+                            ? { icon: AlertTriangle, wrap: 'bg-amber-500/15 text-amber-600' }
+                            : { icon: Info, wrap: 'bg-blue-500/15 text-blue-600' };
                         const SevIcon = sevStyle.icon;
 
                         return (
@@ -627,7 +700,10 @@ const Dashboard = () => {
                               <SevIcon size={15} />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-xs font-bold leading-snug">{alert.title}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="text-xs font-bold leading-snug">{alert.title}</p>
+                                {isUnread && <span className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0" />}
+                              </div>
                               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                                 {alert.message}
                                 {typeof alert.amount === 'number' && (
@@ -640,10 +716,11 @@ const Dashboard = () => {
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    markAlertsRead([alert]);
                                     setAlertsOpen(false);
                                     navigateToTab(alert.targetTab);
                                   }}
-                                  className="mt-2 text-[10px] font-black uppercase tracking-wider text-blue-500 hover:text-blue-400 transition-colors"
+                                  className="mt-2 text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-500 transition-colors"
                                 >
                                   {alert.actionLabel || 'Review'} →
                                 </button>
@@ -953,6 +1030,15 @@ const Dashboard = () => {
         balancesHidden={balancesHidden}
         onClose={() => setSelectedVoucherId(null)}
         onOpenJournal={() => navigateToTab('Journal')}
+      />
+
+      {/* USER FEEDBACK & COMPLAINT MODAL */}
+      <FeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        user={user}
+        activeTab={activeTab}
+        isDarkMode={isDarkMode}
       />
     </div>
   );
