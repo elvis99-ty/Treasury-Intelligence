@@ -990,7 +990,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                     Amount (₦) *
@@ -1143,7 +1143,7 @@ const CustomersManagement = ({ isDarkMode = true, user, setActiveTab, balancesHi
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                     Amount Received (₦) *

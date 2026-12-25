@@ -454,7 +454,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
       </div>
 
       {/* ADMIN SECTION TABS */}
-      <div className={`inline-flex p-1 rounded-2xl border ${cardBg}`}>
+      <div className={`flex flex-wrap sm:inline-flex gap-1 p-1 rounded-2xl border ${cardBg}`}>
         <button
           type="button"
           onClick={() => setAdminTab('overview')}

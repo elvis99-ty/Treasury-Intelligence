@@ -852,7 +852,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                   )}
 
                   {/* Summary Cards */}
-                  <div className="grid grid-cols-3 gap-3 font-mono">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
                     <div className={`p-3.5 rounded-xl border ${ui.cardSoft}`}>
                       <span className={`text-[10px] font-sans font-bold uppercase block ${ui.subText}`}>
                         Total Revenue

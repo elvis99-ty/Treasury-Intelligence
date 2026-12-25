@@ -1089,9 +1089,9 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
             </div>
           </div>
 
-          {/* 8-Column Clean Fixed-Layout Table (Zero Horizontal Scroll Across All Pages) */}
-          <div className="overflow-visible">
-            <table className="w-full table-fixed border-collapse text-xs text-left">
+          {/* 8-Column Clean Fixed-Layout Table (Scrollable on Mobile, Locked on Desktop) */}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] table-fixed border-collapse text-xs text-left">
               <thead>
                 <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${ui.border} ${ui.headerRow}`}>
                   <th className="w-10 px-3 py-3 text-center"></th>
@@ -1701,8 +1701,8 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
         </div>
 
         {/* Lines Table */}
-        <div className="overflow-visible">
-          <table className="w-full border-collapse text-xs text-left">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[880px] border-collapse text-xs text-left">
             <thead>
               <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${ui.border} ${ui.headerRow}`}>
                 <th className="w-10 px-3 py-3 text-center">#</th>

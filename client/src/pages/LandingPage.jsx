@@ -333,7 +333,8 @@ const LandingPage = () => {
 
                     {/* Sample Voucher Lines */}
                     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                      <table className="w-full text-left border-collapse text-xs">
+                      <div className="overflow-x-auto">
+                      <table className="w-full min-w-[540px] text-left border-collapse text-xs">
                         <thead>
                           <tr className="border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50">
                             <th className="px-4 py-3">Account</th>
@@ -363,6 +364,7 @@ const LandingPage = () => {
                           </tr>
                         </tbody>
                       </table>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -392,7 +394,8 @@ const LandingPage = () => {
 
                     {/* Matched Items */}
                     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                      <table className="w-full text-left border-collapse text-xs">
+                      <div className="overflow-x-auto">
+                      <table className="w-full min-w-[540px] text-left border-collapse text-xs">
                         <thead>
                           <tr className="border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50">
                             <th className="px-4 py-3 w-12 text-center">Clear</th>
@@ -422,6 +425,7 @@ const LandingPage = () => {
                           ))}
                         </tbody>
                       </table>
+                      </div>
                     </div>
                   </div>
                 )}

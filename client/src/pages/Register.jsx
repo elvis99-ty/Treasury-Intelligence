@@ -215,9 +215,9 @@ const Register = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-900 font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6 text-slate-900 font-sans">
       <div className="h-16 w-full" />
-      <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-[2rem] overflow-hidden flex shadow-xl shadow-slate-900/5 min-h-[520px]">
+      <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] overflow-hidden flex flex-col md:flex-row shadow-xl shadow-slate-900/5 md:min-h-[520px]">
         {/* LEFT SIDE PANEL */}
         <div
           className={`hidden md:flex md:w-5/12 p-8 flex-col justify-between transition-all duration-500 border-r border-slate-200 text-white ${
@@ -261,8 +261,12 @@ const Register = () => {
         </div>
 
         {/* RIGHT SIDE CONTENT */}
-        <div className="w-full md:w-7/12 p-8 flex flex-col justify-center bg-white">
-          <div className="max-w-[300px] mx-auto w-full">
+        <div className="w-full md:w-7/12 p-5 sm:p-8 flex flex-col justify-center bg-white">
+          <div className="max-w-[320px] mx-auto w-full">
+            {/* Mobile Brand Header (< md) */}
+            <div className="md:hidden mb-5 pb-4 border-b border-slate-100 flex justify-center">
+              <Logo size="sm" variant="full" isDarkMode={false} />
+            </div>
             {/* 1. AUTH SCREEN */}
             {step === 'auth' && (
               <>

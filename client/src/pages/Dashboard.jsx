@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import API from '../api/axios';
 import { 
-  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target,
+  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target, Menu,
   Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff, MessageSquarePlus,
   X, FileText, Layers, AlertTriangle, ShieldAlert, Info, CheckCircle2, RefreshCw
 } from 'lucide-react';
@@ -38,8 +38,9 @@ const Dashboard = () => {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // User Feedback / Complaint Modal
+  // User Feedback / Complaint Modal & Mobile Navigation Drawer
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Global Ledger Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -246,6 +247,11 @@ const Dashboard = () => {
     };
   }, []);
 
+  const selectTab = (tabId) => {
+    setActiveTab(tabId);
+    setMobileNavOpen(false);
+  };
+
   const navigateToTab = (tabId) => {
     if (['CashBank', 'Customers', 'Vendors', 'Fiscal', 'Journal', 'TrialBalance'].includes(tabId)) {
       setIsTreasuryOpen(true);
@@ -253,7 +259,7 @@ const Dashboard = () => {
     if (['Analytics', 'BalanceSheet', 'CashFlow'].includes(tabId)) {
       setIsReportsOpen(true);
     }
-    setActiveTab(tabId);
+    selectTab(tabId);
   };
 
   const handleLogout = () => {
@@ -314,21 +320,43 @@ const Dashboard = () => {
   };
 
   return (
-    <div className={`h-screen ${theme.bg} ${theme.text} font-sans flex overflow-hidden transition-colors duration-300`}>
-      
-      {/* SIDEBAR (Pinned to viewport height so Logout never gets pushed down) */}
-      <aside className={`w-64 h-full border-r ${theme.sidebar} flex flex-col shrink-0 transition-colors duration-300`}>
-        <div className="p-6 flex items-center gap-3">
+    <div className={`h-screen ${theme.bg} ${theme.text} font-sans flex overflow-hidden transition-colors duration-300 relative`}>
+
+      {/* MOBILE DRAWER BACKDROP */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-xs lg:hidden animate-in fade-in duration-150"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      {/* SIDEBAR (Pinned on desktop >= lg; smooth slide-over drawer on mobile/tablet) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 lg:w-64 lg:static lg:translate-x-0 h-full border-r ${theme.sidebar} flex flex-col shrink-0 transition-transform duration-200 ease-out ${
+          mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        <div className="p-5 lg:p-6 flex items-center justify-between gap-3">
           <Logo size="sm" variant="full" isDarkMode={isDarkMode} />
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            className={`lg:hidden p-1.5 rounded-lg border ${
+              isDarkMode ? 'border-slate-800 text-slate-400 hover:text-white' : 'border-slate-200 text-slate-500 hover:text-slate-900'
+            }`}
+            aria-label="Close navigation menu"
+          >
+            <X size={16} />
+          </button>
         </div>
 
-        <nav className="flex-1 px-4 space-y-2 mt-4 overflow-y-auto">
+        <nav className="flex-1 px-4 space-y-2 mt-2 lg:mt-4 overflow-y-auto">
           <NavItem 
             isDarkMode={isDarkMode}
             icon={<LayoutDashboard size={18} />} 
             label="Overview" 
             active={activeTab === 'Overview'} 
-            onClick={() => setActiveTab('Overview')} 
+            onClick={() => selectTab('Overview')} 
           />
           
           <div className="space-y-1">
@@ -348,7 +376,7 @@ const Dashboard = () => {
                 {treasuryModules.map((module) => (
                   <button
                     key={module.id}
-                    onClick={() => setActiveTab(module.id)}
+                    onClick={() => selectTab(module.id)}
                     className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === module.id ? 'text-blue-500 bg-blue-500/5' : 'text-slate-500 hover:text-slate-400'}`}
                   >
                     {module.label}
@@ -381,7 +409,7 @@ const Dashboard = () => {
                 {reportModules.map((mod) => (
                   <button
                     key={mod.id}
-                    onClick={() => setActiveTab(mod.id)}
+                    onClick={() => selectTab(mod.id)}
                     className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
                       activeTab === mod.id ? 'text-blue-500 bg-blue-500/5' : 'text-slate-500 hover:text-slate-400'
                     }`}
@@ -398,7 +426,7 @@ const Dashboard = () => {
             icon={<Target size={18} />}
             label="Budget & Planning"
             active={activeTab === 'Budget'}
-            onClick={() => setActiveTab('Budget')}
+            onClick={() => selectTab('Budget')}
             badge={
               <ProBadge
                 locked={!hasProAccess(user)}
@@ -408,7 +436,7 @@ const Dashboard = () => {
             }
           />
 
-          <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="COA & Settings" active={activeTab === 'Settings'} onClick={() => setActiveTab('Settings')} />
+          <NavItem isDarkMode={isDarkMode} icon={<Settings size={18} />} label="COA & Settings" active={activeTab === 'Settings'} onClick={() => selectTab('Settings')} />
 
           {user?.role === 'superadmin' && (
             <div className={`pt-3 mt-3 border-t ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
@@ -420,7 +448,7 @@ const Dashboard = () => {
                 icon={<Crown size={18} />}
                 label="Super Admin"
                 active={activeTab === 'SuperAdmin'}
-                onClick={() => setActiveTab('SuperAdmin')}
+                onClick={() => selectTab('SuperAdmin')}
               />
             </div>
           )}
@@ -429,7 +457,10 @@ const Dashboard = () => {
         <div className={`p-4 border-t space-y-1 ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
           <button
             type="button"
-            onClick={() => setFeedbackOpen(true)}
+            onClick={() => {
+              setMobileNavOpen(false);
+              setFeedbackOpen(true);
+            }}
             className={`flex items-center gap-3 w-full px-4 py-2.5 rounded-xl transition-all text-xs font-bold uppercase tracking-wider ${
               isDarkMode
                 ? 'text-slate-400 hover:bg-slate-900 hover:text-white'
@@ -446,48 +477,62 @@ const Dashboard = () => {
 
       {/* MAIN CONTENT (Scrolls independently inside viewport) */}
       <main className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
-        <header className={`h-20 border-b ${theme.header} flex items-center justify-between px-8 backdrop-blur-md sticky top-0 z-30 shrink-0 transition-colors duration-300`}>
-          {/* GLOBAL LEDGER SEARCH */}
-          <div ref={searchContainerRef} className="relative w-full max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-            <input 
-              ref={searchInputRef}
-              type="text" 
-              value={searchQuery}
-              onFocus={() => setSearchOpen(true)}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSearchOpen(true);
-              }}
-              placeholder="Search accounts, vouchers, vendors..." 
-              className={`w-full ${theme.input} border rounded-full py-2 pl-10 pr-20 text-xs outline-none focus:border-blue-500 transition-all`}
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSearchResults({ accounts: [], vouchers: [] });
-                  searchInputRef.current?.focus();
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-0.5"
-                title="Clear search"
-              >
-                <X size={14} />
-              </button>
-            ) : (
-              <span className={`hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${isDarkMode ? 'border-slate-700 bg-slate-900 text-slate-500' : 'border-slate-300 bg-white text-slate-400'}`}>
-                Ctrl K
-              </span>
-            )}
+        <header className={`h-16 sm:h-20 border-b ${theme.header} flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8 backdrop-blur-md sticky top-0 z-30 shrink-0 transition-colors duration-300`}>
+          {/* LEFT: MOBILE MENU TOGGLE + GLOBAL LEDGER SEARCH */}
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className={`lg:hidden p-2 rounded-lg border shrink-0 transition-all ${
+                isDarkMode
+                  ? 'border-slate-800 text-slate-300 hover:bg-slate-900'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={18} />
+            </button>
 
-            {/* SEARCH RESULTS DROPDOWN */}
-            {searchOpen && searchQuery.trim().length >= 2 && (
-              <div
-                className={`absolute left-0 right-0 mt-2 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
-                  isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
-                }`}
-              >
+            <div ref={searchContainerRef} className="relative flex-1 min-w-0 max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={15} />
+              <input 
+                ref={searchInputRef}
+                type="text" 
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Search accounts, vouchers..." 
+                className={`w-full ${theme.input} border rounded-full py-2 pl-9 pr-8 sm:pr-20 text-xs outline-none focus:border-blue-500 transition-all`}
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults({ accounts: [], vouchers: [] });
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-0.5"
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              ) : (
+                <span className={`hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${isDarkMode ? 'border-slate-700 bg-slate-900 text-slate-500' : 'border-slate-300 bg-white text-slate-400'}`}>
+                  Ctrl K
+                </span>
+              )}
+
+              {/* SEARCH RESULTS DROPDOWN (Mobile full-width safe) */}
+              {searchOpen && searchQuery.trim().length >= 2 && (
+                <div
+                  className={`fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:left-0 sm:right-0 sm:top-auto sm:mt-2 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
+                    isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+                  }`}
+                >
                 {searchLoading ? (
                   <div className="px-5 py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
                     <RefreshCw size={14} className="animate-spin text-blue-500" />
@@ -585,15 +630,16 @@ const Dashboard = () => {
                 )}
               </div>
             )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button 
               onClick={() => setBalancesHidden(!balancesHidden)}
               className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-slate-400 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
               title={balancesHidden ? 'Show balances' : 'Hide balances'}
             >
-              {balancesHidden ? <EyeOff size={18} /> : <Eye size={18} />}
+              {balancesHidden ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
 
             <button 
@@ -601,7 +647,7 @@ const Dashboard = () => {
               className={`p-2 rounded-lg border transition-all ${isDarkMode ? 'border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-100'}`}
               title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             >
-              {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+              {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
             </button>
 
             {/* LIVE HEADER ALERTS BELL */}
@@ -643,7 +689,7 @@ const Dashboard = () => {
 
               {alertsOpen && (
                 <div
-                  className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
+                  className={`fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 ${
                     isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
                   }`}
                 >
@@ -745,8 +791,8 @@ const Dashboard = () => {
                 </div>
               )}
             </div>
-            <div className={`flex items-center gap-3 pl-6 border-l ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-              <div className="text-right">
+            <div className={`flex items-center gap-2 sm:gap-3 pl-2 sm:pl-4 md:pl-6 border-l ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className="hidden md:block text-right">
                 <p className={`text-xs font-bold uppercase tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
                   {user.fullName || "Admin Node"}
                 </p>
@@ -760,7 +806,7 @@ const Dashboard = () => {
                     : 'Treasury Member · V1 Free'}
                 </p>
               </div>
-              <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs border ${
+              <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-bold text-xs border shrink-0 ${
                 isDarkMode
                   ? 'bg-slate-900 border-slate-700 text-slate-200'
                   : 'bg-slate-900 border-slate-900 text-white'
@@ -771,18 +817,18 @@ const Dashboard = () => {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-8">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {activeTab === 'Overview' && (
-            <section className="animate-in fade-in duration-500 space-y-8">
+            <section className="animate-in fade-in duration-500 space-y-6 sm:space-y-8">
               {/* PAGE HEADER */}
-              <div className="flex justify-between items-end">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4">
                 <div>
-                  <h2 className={`text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
+                  <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${!isDarkMode ? 'text-slate-900' : ''}`}>
                     Treasury Overview
                   </h2>
-                  <p className={theme.subText}>Live ledger cockpit — real-time position from posted vouchers.</p>
+                  <p className={`text-xs sm:text-sm mt-0.5 ${theme.subText}`}>Live ledger cockpit — real-time position from posted vouchers.</p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-2 sm:gap-3">
                   <button
                     onClick={() => navigateToTab('Journal')}
                     className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white transition-all"
@@ -874,17 +920,18 @@ const Dashboard = () => {
               {/* RECENT TRANSACTIONS */}
               {overviewData && overviewData.recentTransactions?.length > 0 && (
                 <div>
-                  <div className="flex justify-between items-center mb-4">
+                  <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
                     <div>
                       <h3 className={`text-xs font-bold uppercase tracking-widest ${!isDarkMode ? 'text-slate-900' : 'text-slate-200'}`}>Recent Transactions</h3>
                       <p className="text-[11px] text-slate-500 mt-0.5">Click any row to inspect its full double-entry voucher</p>
                     </div>
-                    <button onClick={() => navigateToTab('Journal')} className="text-blue-500 text-xs font-semibold hover:underline">
+                    <button onClick={() => navigateToTab('Journal')} className="text-blue-500 text-xs font-semibold hover:underline shrink-0">
                       View All Vouchers →
                     </button>
                   </div>
                   <div className={`rounded-2xl border overflow-hidden ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <table className="w-full text-left border-collapse">
+                    <div className="overflow-x-auto">
+                    <table className="w-full min-w-[600px] text-left border-collapse">
                       <thead>
                         <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-slate-50/70'}`}>
                           <th className="px-6 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Voucher</th>
@@ -919,6 +966,7 @@ const Dashboard = () => {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </div>
                 </div>
               )}

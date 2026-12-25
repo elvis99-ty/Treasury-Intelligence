@@ -407,7 +407,7 @@ const BudgetPlanning = ({ isDarkMode = true, balancesHidden = false, onBudgetCha
       )}
 
       {/* SUB-NAVIGATION TABS */}
-      <div className={`inline-flex p-1 rounded-2xl border ${cardBg}`}>
+      <div className={`flex flex-wrap sm:inline-flex gap-1 p-1 rounded-2xl border ${cardBg}`}>
         {[
           { id: 'variance', label: `Budget vs. Actuals (${data?.period?.label || ''})` },
           {

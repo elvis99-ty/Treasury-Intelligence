@@ -47,7 +47,7 @@ const ProFeatureGate = ({
 
   return (
     <div
-      className={`rounded-3xl border p-8 sm:p-12 text-center max-w-2xl mx-auto my-8 ${
+      className={`rounded-3xl border p-5 sm:p-10 text-center max-w-2xl mx-auto my-4 sm:my-8 ${
         isDarkMode
           ? 'bg-slate-900/70 border-slate-800 text-slate-200'
           : 'bg-white border-slate-200 text-slate-900 shadow-sm'
