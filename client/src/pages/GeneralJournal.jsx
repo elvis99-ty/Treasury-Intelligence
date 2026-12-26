@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import API from "../api/axios";
 import * as XLSX from "xlsx";
 import LoadingScreen from "../components/LoadingScreen";
@@ -92,6 +93,64 @@ const formatCurrency = (val, hidden = false) => {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+};
+
+// Viewport-safe portal dropdown so combobox menus NEVER get clipped by overflow-x-auto tables
+const PortalDropdown = ({ anchorEl, align = "left", className = "", children }) => {
+  const [coords, setCoords] = useState(null);
+
+  useEffect(() => {
+    if (!anchorEl) return;
+    const updatePosition = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(320, vw - 24);
+      const maxHeight = 256;
+
+      let left = align === "right" ? rect.right - width : rect.left;
+      left = Math.max(12, Math.min(left, vw - width - 12));
+
+      const spaceBelow = vh - rect.bottom - 12;
+      const openAbove = spaceBelow < 180 && rect.top > spaceBelow;
+      const top = openAbove
+        ? Math.max(12, rect.top - Math.min(maxHeight, rect.top - 12) - 6)
+        : rect.bottom + 6;
+      const clampedMaxH = openAbove
+        ? Math.min(maxHeight, rect.top - 18)
+        : Math.min(maxHeight, Math.max(140, spaceBelow));
+
+      setCoords({ top, left, width, maxHeight: clampedMaxH });
+    };
+
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [anchorEl, align]);
+
+  if (!anchorEl || !coords) return null;
+
+  return createPortal(
+    <div
+      data-combobox
+      style={{
+        position: "fixed",
+        top: `${coords.top}px`,
+        left: `${coords.left}px`,
+        width: `${coords.width}px`,
+        maxHeight: `${coords.maxHeight}px`,
+        zIndex: 95,
+      }}
+      className={`overflow-y-auto rounded-xl border shadow-2xl ${className}`}
+    >
+      {children}
+    </div>,
+    document.body
+  );
 };
 
 const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden = false }) => {
@@ -1151,10 +1210,8 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                         </button>
 
                         {showTypeDropdown && (
-                          <div
-                            className={`absolute left-0 top-full mt-1.5 w-80 max-h-64 overflow-y-auto rounded-xl border z-50 ${ui.dropdown}`}
-                          >
-                            <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider ${ui.border} ${ui.subText}`}>
+                          <PortalDropdown anchorEl={typeInputRef.current} align="left" className={ui.dropdown}>
+                            <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider sticky top-0 backdrop-blur-md ${ui.border} ${ui.headerRow}`}>
                               Select Journal Type
                             </div>
                             {filteredJournalTypes.length === 0 ? (
@@ -1176,7 +1233,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                 </button>
                               ))
                             )}
-                          </div>
+                          </PortalDropdown>
                         )}
                       </div>
                     </td>
@@ -1774,14 +1831,14 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   : ""
                               }
                               placeholder="Search code or account..."
-                              onFocus={() => {
+                              onFocus={(e) => {
                                 setSelectedLineIndex(idx);
-                                setOpenDropdown({ idx, field: "account" });
+                                setOpenDropdown({ idx, field: "account", anchorEl: e.currentTarget.closest("[data-combobox]") });
                                 setDropdownQuery("");
                               }}
                               onChange={(e) => {
                                 setDropdownQuery(e.target.value);
-                                setOpenDropdown({ idx, field: "account" });
+                                setOpenDropdown({ idx, field: "account", anchorEl: e.currentTarget.closest("[data-combobox]") });
                               }}
                               className={`w-full pr-7 px-2.5 py-1.5 rounded-lg border text-xs font-medium outline-none ${ui.input}`}
                             />
@@ -1793,7 +1850,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                 if (isAccountDropdownOpen) {
                                   setOpenDropdown(null);
                                 } else {
-                                  setOpenDropdown({ idx, field: "account" });
+                                  setOpenDropdown({ idx, field: "account", anchorEl: e.currentTarget.closest("[data-combobox]") });
                                   setDropdownQuery("");
                                 }
                               }}
@@ -1804,9 +1861,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           </div>
 
                           {isAccountDropdownOpen && (
-                            <div
-                              className={`absolute left-0 top-full mt-1.5 w-80 max-h-64 overflow-y-auto rounded-xl border z-50 ${ui.dropdown}`}
-                            >
+                            <PortalDropdown anchorEl={openDropdown?.anchorEl} align="left" className={ui.dropdown}>
                               <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider sticky top-0 backdrop-blur-md ${ui.border} ${ui.headerRow}`}>
                                 Chart of Accounts ({filteredAccounts.length})
                               </div>
@@ -1843,7 +1898,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   </button>
                                 ))
                               )}
-                            </div>
+                            </PortalDropdown>
                           )}
                         </div>
                       )}
@@ -1926,14 +1981,14 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   : ""
                               }
                               placeholder="Optional offset account..."
-                              onFocus={() => {
+                              onFocus={(e) => {
                                 setSelectedLineIndex(idx);
-                                setOpenDropdown({ idx, field: "offset" });
+                                setOpenDropdown({ idx, field: "offset", anchorEl: e.currentTarget.closest("[data-combobox]") });
                                 setDropdownQuery("");
                               }}
                               onChange={(e) => {
                                 setDropdownQuery(e.target.value);
-                                setOpenDropdown({ idx, field: "offset" });
+                                setOpenDropdown({ idx, field: "offset", anchorEl: e.currentTarget.closest("[data-combobox]") });
                               }}
                               className={`w-full pr-12 px-2.5 py-1.5 rounded-lg border text-xs font-medium outline-none ${ui.input}`}
                             />
@@ -1959,7 +2014,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   if (isOffsetDropdownOpen) {
                                     setOpenDropdown(null);
                                   } else {
-                                    setOpenDropdown({ idx, field: "offset" });
+                                    setOpenDropdown({ idx, field: "offset", anchorEl: e.currentTarget.closest("[data-combobox]") });
                                     setDropdownQuery("");
                                   }
                                 }}
@@ -1971,9 +2026,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                           </div>
 
                           {isOffsetDropdownOpen && (
-                            <div
-                              className={`absolute right-0 top-full mt-1.5 w-80 max-h-64 overflow-y-auto rounded-xl border z-50 ${ui.dropdown}`}
-                            >
+                            <PortalDropdown anchorEl={openDropdown?.anchorEl} align="right" className={ui.dropdown}>
                               <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider sticky top-0 backdrop-blur-md ${ui.border} ${ui.headerRow}`}>
                                 Offset Account ({filteredAccounts.length})
                               </div>
@@ -2010,7 +2063,7 @@ const GeneralJournal = ({ user, setActiveTab, isDarkMode = true, balancesHidden 
                                   </button>
                                 ))
                               )}
-                            </div>
+                            </PortalDropdown>
                           )}
                         </div>
                       )}
