@@ -1,13 +1,15 @@
 import React from 'react';
-import { Lock, Sparkles } from 'lucide-react';
+import { Lock, Sparkles, ArrowRight } from 'lucide-react';
 
 /**
- * Helper to determine if a user has access to V2 Pro / Beta features.
- * Super Admin accounts always retain unrestricted access.
+ * Helper to determine if a user has active access to V2 Pro / Beta features.
+ * Super Admin accounts always retain unrestricted access; expired plans revert cleanly.
  */
 export const hasProAccess = (user) => {
   if (!user) return false;
   if (user.role === 'superadmin') return true;
+  if (user.isPlanExpired) return false;
+  if (user.planExpiresAt && new Date(user.planExpiresAt) < new Date()) return false;
   if (user.hasProAccess === true) return true;
   return user.plan === 'pro' || user.plan === 'beta';
 };
@@ -31,19 +33,24 @@ export const ProBadge = ({ locked = true, label = 'PRO', isDarkMode = true }) =>
 );
 
 /**
- * Reusable locked overlay/card for V2 Pro features when viewed by a V1 Free user.
+ * Reusable locked overlay/card for V2 Pro features when viewed by a V1 Free (or expired) user.
  */
 const ProFeatureGate = ({
   user,
   title = 'Treasury Intelligence Pro Feature',
-  description = 'Upgrade to V2 Pro to unlock automated workflows, bulk imports, and advanced financial controls.',
+  description = 'Upgrade to V2 Pro to unlock automated workflows, monthly expense budgets, and advanced financial controls.',
   highlights = [],
   isDarkMode = true,
+  onUpgradeClick,
   children,
 }) => {
   if (hasProAccess(user)) {
     return <>{children}</>;
   }
+
+  const isExpired =
+    Boolean(user?.isPlanExpired) ||
+    Boolean(user?.planExpiresAt && new Date(user.planExpiresAt) < new Date());
 
   return (
     <div
@@ -64,12 +71,22 @@ const ProFeatureGate = ({
       </div>
 
       <div className="mb-3">
-        <ProBadge locked={true} label="PRO FEATURE" isDarkMode={isDarkMode} />
+        <ProBadge
+          locked={true}
+          label={isExpired ? 'PLAN EXPIRED' : 'PRO FEATURE'}
+          isDarkMode={isDarkMode}
+        />
       </div>
 
       <h3 className="text-xl font-bold tracking-tight">{title}</h3>
       <p className={`text-xs leading-relaxed mt-2 max-w-md mx-auto ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-        {description}
+        {isExpired
+          ? `Your V2 Pro subscription expired on ${new Date(user.planExpiresAt).toLocaleDateString('en-NG', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })}. All your data is completely safe — renew below to restore V2 Pro access.`
+          : description}
       </p>
 
       {highlights.length > 0 && (
@@ -87,15 +104,25 @@ const ProFeatureGate = ({
         </ul>
       )}
 
-      <div className="mt-6">
+      <div className="mt-6 flex flex-col items-center gap-3">
+        {onUpgradeClick && (
+          <button
+            type="button"
+            onClick={onUpgradeClick}
+            className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-all"
+          >
+            {isExpired ? 'Renew V2 Pro Subscription' : 'Upgrade to V2 Pro'}
+            <ArrowRight size={14} />
+          </button>
+        )}
         <span
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-[11px] font-semibold ${
+          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-[11px] font-semibold ${
             isDarkMode
               ? 'bg-slate-950 border-slate-800 text-slate-400'
               : 'bg-slate-50 border-slate-200 text-slate-600'
           }`}
         >
-          Your current plan: <strong className="uppercase text-blue-500">{user?.plan || 'Free'}</strong> · Contact admin for V2 Beta/Pro access
+          Current plan: <strong className="uppercase text-blue-600">{user?.plan || 'Free'}</strong> · Bank transfer to Victechnologies
         </span>
       </div>
     </div>

@@ -65,8 +65,31 @@ export const requireSuperAdmin = (req, res, next) => {
 };
 
 /**
+ * Resolves a user's effective plan tier, automatically downgrading expired paid plans to 'free'.
+ * Super Admin accounts never expire and always have 'pro' access.
+ */
+export const resolveEffectivePlan = (user) => {
+  if (!user) return { plan: 'free', isExpired: false, hasProAccess: false };
+  if (user.role === 'superadmin') {
+    return { plan: 'pro', isExpired: false, hasProAccess: true };
+  }
+  const rawPlan = user.plan || 'free';
+  if (rawPlan === 'free') {
+    return { plan: 'free', isExpired: false, hasProAccess: false };
+  }
+  if (user.planExpiresAt && new Date(user.planExpiresAt) < new Date()) {
+    return { plan: 'free', isExpired: true, hasProAccess: false };
+  }
+  return {
+    plan: rawPlan,
+    isExpired: false,
+    hasProAccess: rawPlan === 'pro' || rawPlan === 'beta',
+  };
+};
+
+/**
  * Plan-tier access guard for V2 Pro / Beta features.
- * Super Admin accounts are never restricted.
+ * Super Admin accounts are never restricted; expired plans are automatically gated.
  */
 export const requirePlan = (...allowedPlans) => (req, res, next) => {
   if (!req.user) {
@@ -75,14 +98,17 @@ export const requirePlan = (...allowedPlans) => (req, res, next) => {
   if (req.user.role === 'superadmin') {
     return next();
   }
-  const currentPlan = req.user.plan || 'free';
+  const { plan: currentPlan, isExpired } = resolveEffectivePlan(req.user);
   if (allowedPlans.includes(currentPlan)) {
     return next();
   }
   return res.status(403).json({
-    message: 'This feature requires a Treasury Intelligence Pro or Beta plan.',
-    code: 'PLAN_UPGRADE_REQUIRED',
+    message: isExpired
+      ? 'Your Treasury Intelligence Pro subscription has expired. Renew to restore V2 Pro access.'
+      : 'This feature requires a Treasury Intelligence Pro or Beta plan.',
+    code: isExpired ? 'PLAN_EXPIRED' : 'PLAN_UPGRADE_REQUIRED',
     currentPlan,
+    isExpired,
     requiredPlans: allowedPlans,
   });
 };

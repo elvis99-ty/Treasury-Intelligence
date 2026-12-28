@@ -25,10 +25,14 @@ import {
   MessageSquare,
   Copy,
   Check,
+  Banknote,
+  Megaphone,
 } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ConfirmDialog from './ConfirmDialog';
 import Pagination from './Pagination';
+import AdminRevenuePanel from './AdminRevenuePanel';
+import AdminAnnouncementsPanel from './AdminAnnouncementsPanel';
 
 const formatUptime = (seconds = 0) => {
   const s = Math.max(0, Math.floor(seconds));
@@ -79,8 +83,10 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  // Admin Console sub-tabs: Users & Platform Health vs User Feedback & Complaints
-  const [adminTab, setAdminTab] = useState('overview'); // 'overview' | 'feedback'
+  // Admin Console sub-tabs: Users | Revenue & Payments | Announcements | Feedback
+  const [adminTab, setAdminTab] = useState('overview'); // 'overview' | 'revenue' | 'announcements' | 'feedback'
+  const [revenueData, setRevenueData] = useState(null);
+  const [announcementsList, setAnnouncementsList] = useState([]);
   const [feedbackInbox, setFeedbackInbox] = useState({ summary: {}, items: [] });
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [fbSearch, setFbSearch] = useState('');
@@ -98,6 +104,27 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
     variant: 'warning',
     onConfirm: null,
   });
+
+  const fetchRevenue = useCallback(async () => {
+    try {
+      const res = await API.get('/admin/revenue');
+      setRevenueData(res.data || null);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to load revenue & payments data.',
+      });
+    }
+  }, []);
+
+  const fetchAnnouncements = useCallback(async () => {
+    try {
+      const res = await API.get('/admin/announcements');
+      setAnnouncementsList(res.data?.announcements || []);
+    } catch {
+      setAnnouncementsList([]);
+    }
+  }, []);
 
   const fetchFeedbackInbox = useCallback(async (showSpinner = false) => {
     if (showSpinner) setFeedbackLoading(true);
@@ -136,8 +163,19 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
 
   useEffect(() => {
     fetchOverview(true);
+    fetchRevenue();
+    fetchAnnouncements();
     fetchFeedbackInbox(false);
-  }, [fetchOverview, fetchFeedbackInbox]);
+  }, [fetchOverview, fetchRevenue, fetchAnnouncements, fetchFeedbackInbox]);
+
+  const refreshAllAdminData = useCallback(async () => {
+    await Promise.all([
+      fetchOverview(false),
+      fetchRevenue(),
+      fetchAnnouncements(),
+      fetchFeedbackInbox(false),
+    ]);
+  }, [fetchOverview, fetchRevenue, fetchAnnouncements, fetchFeedbackInbox]);
 
   const handleUpdateFeedbackStatus = async (item, newStatus) => {
     setFeedback(null);
@@ -443,6 +481,8 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
             type="button"
             onClick={() => {
               fetchOverview(true);
+              fetchRevenue();
+              fetchAnnouncements();
               fetchFeedbackInbox(false);
             }}
             className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all"
@@ -467,8 +507,54 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
           }`}
         >
           <Users size={14} />
-          Users &amp; Platform Health
+          Users &amp; Health
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAdminTab('revenue');
+            fetchRevenue();
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            adminTab === 'revenue'
+              ? 'bg-blue-600 text-white'
+              : isDarkMode
+              ? 'text-slate-400 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Banknote size={14} />
+          Revenue &amp; Payments
+          {(revenueData?.kpis?.pendingCount || 0) > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                adminTab === 'revenue' ? 'bg-white/20 text-white' : 'bg-amber-500 text-slate-950'
+              }`}
+            >
+              {revenueData.kpis.pendingCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAdminTab('announcements');
+            fetchAnnouncements();
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            adminTab === 'announcements'
+              ? 'bg-blue-600 text-white'
+              : isDarkMode
+              ? 'text-slate-400 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Megaphone size={14} />
+          Announcements
+        </button>
+
         <button
           type="button"
           onClick={() => {
@@ -484,7 +570,7 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
           }`}
         >
           <MessageSquare size={14} />
-          User Feedback &amp; Complaints
+          Feedback &amp; Complaints
           {(feedbackInbox.summary?.openCount || 0) > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
@@ -808,22 +894,37 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
                             <p className={`text-[10px] ${subText}`}>Unrestricted</p>
                           </div>
                         ) : (
-                          <select
-                            value={u.plan || 'free'}
-                            onChange={(e) => requestChangePlan(u, e.target.value)}
-                            title="Switch user plan tier (V1 Free / V2 Beta / V2 Pro)"
-                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold outline-none cursor-pointer transition-all ${
-                              u.plan === 'pro' || u.plan === 'beta'
-                                ? 'bg-blue-600/10 border-blue-500/30 text-blue-500'
-                                : isDarkMode
-                                ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
-                            }`}
-                          >
-                            <option value="free">V1 Free</option>
-                            <option value="beta">V2 Beta</option>
-                            <option value="pro">V2 Pro</option>
-                          </select>
+                          <div className="space-y-1">
+                            <select
+                              value={u.plan || 'free'}
+                              onChange={(e) => requestChangePlan(u, e.target.value)}
+                              title="Switch user plan tier (V1 Free / V2 Beta / V2 Pro)"
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold outline-none cursor-pointer transition-all ${
+                                u.plan === 'pro' || u.plan === 'beta'
+                                  ? 'bg-blue-600/10 border-blue-500/30 text-blue-500'
+                                  : isDarkMode
+                                  ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              <option value="free">V1 Free</option>
+                              <option value="beta">V2 Beta</option>
+                              <option value="pro">V2 Pro</option>
+                            </select>
+                            {u.planExpiresAt && (u.plan === 'pro' || u.plan === 'beta') && (
+                              <p
+                                className={`text-[10px] font-mono ${
+                                  new Date(u.planExpiresAt) < new Date()
+                                    ? 'text-rose-500 font-bold'
+                                    : subText
+                                }`}
+                              >
+                                {new Date(u.planExpiresAt) < new Date()
+                                  ? `Expired ${formatDate(u.planExpiresAt)}`
+                                  : `Expires ${formatDate(u.planExpiresAt)}`}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </td>
 
@@ -1011,6 +1112,31 @@ const SuperAdminConsole = ({ isDarkMode = true, currentUserEmail = '' }) => {
         />
       </div>
       </>
+      )}
+
+      {/* REVENUE & PAYMENTS TAB */}
+      {adminTab === 'revenue' && (
+        <AdminRevenuePanel
+          isDarkMode={isDarkMode}
+          revenueData={revenueData}
+          users={data?.users || []}
+          onRefreshAll={refreshAllAdminData}
+          onNotify={(type, text) => setFeedback({ type, text })}
+          setActionLoading={setActionLoading}
+          setActionMessage={setActionMessage}
+        />
+      )}
+
+      {/* PLATFORM ANNOUNCEMENTS TAB */}
+      {adminTab === 'announcements' && (
+        <AdminAnnouncementsPanel
+          isDarkMode={isDarkMode}
+          announcements={announcementsList}
+          onRefresh={fetchAnnouncements}
+          onNotify={(type, text) => setFeedback({ type, text })}
+          setActionLoading={setActionLoading}
+          setActionMessage={setActionMessage}
+        />
       )}
 
       {/* USER FEEDBACK & COMPLAINTS INBOX TAB */}

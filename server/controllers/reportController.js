@@ -3,6 +3,7 @@ import Account from '../models/Account.js';
 import FiscalYear from '../models/FiscalYear.js';
 import Budget from '../models/Budget.js';
 import Feedback from '../models/Feedback.js';
+import Payment from '../models/Payment.js';
 import { computePeriodActuals } from './budgetController.js';
 
 // 1. MONTHLY & YEAR-TO-DATE PROFIT & LOSS (INCOME STATEMENT) + 12-MONTH TREND
@@ -1392,9 +1393,22 @@ export const getHeaderAlerts = async (req, res) => {
       }
     }
 
-    // 8. Super Admin: Open User Feedback / Complaints
+    // 8. Super Admin: Open User Feedback / Complaints & Pending Payment Proofs
     if (req.user.role === 'superadmin') {
-      const openFeedbackCount = await Feedback.countDocuments({ status: 'Open' });
+      const [openFeedbackCount, pendingPaymentCount] = await Promise.all([
+        Feedback.countDocuments({ status: 'Open' }),
+        Payment.countDocuments({ status: 'Pending' }),
+      ]);
+      if (pendingPaymentCount > 0) {
+        alerts.push({
+          id: 'admin-pending-payments',
+          severity: 'warning',
+          title: `${pendingPaymentCount} Pro Upgrade Payment${pendingPaymentCount > 1 ? 's' : ''} Awaiting Verification`,
+          message: 'Verify bank credit alerts in Super Admin → Revenue & Payments to activate Pro.',
+          targetTab: 'SuperAdmin',
+          actionLabel: 'Verify Payments',
+        });
+      }
       if (openFeedbackCount > 0) {
         alerts.push({
           id: 'admin-open-feedback',

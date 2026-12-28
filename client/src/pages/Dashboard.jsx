@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import API from '../api/axios';
 import { 
-  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target, Menu,
+  LayoutDashboard, Wallet, BarChart3, Settings, LogOut, Shield, Crown, Target, Menu, Megaphone,
   Bell, Search, ChevronRight, ChevronDown, Sun, Moon, Eye, EyeOff, MessageSquarePlus,
   X, FileText, Layers, AlertTriangle, ShieldAlert, Info, CheckCircle2, RefreshCw
 } from 'lucide-react';
@@ -20,6 +20,7 @@ import BudgetPlanning from '../components/BudgetPlanning';
 import ProFeatureGate, { ProBadge, hasProAccess } from '../components/ProFeatureGate';
 import VoucherDetailModal from '../components/VoucherDetailModal';
 import FeedbackModal from '../components/FeedbackModal';
+import UpgradeProModal from '../components/UpgradeProModal';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -38,9 +39,12 @@ const Dashboard = () => {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // User Feedback / Complaint Modal & Mobile Navigation Drawer
+  // User Feedback / Complaint Modal, Upgrade Pro Modal, Announcements & Mobile Navigation Drawer
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [announcements, setAnnouncements] = useState([]);
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState([]);
 
   // Global Ledger Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,7 +78,34 @@ const Dashboard = () => {
     } catch {
       setReadAlertKeys([]);
     }
+    try {
+      const dismissed = JSON.parse(localStorage.getItem(`ti_dismissed_ann_${alertUserKey}`) || '[]');
+      if (Array.isArray(dismissed)) setDismissedAnnouncementIds(dismissed);
+    } catch {
+      setDismissedAnnouncementIds([]);
+    }
   }, [alertUserKey]);
+
+  const dismissAnnouncement = (id) => {
+    setDismissedAnnouncementIds((prev) => {
+      const next = Array.from(new Set([...prev, id])).slice(-50);
+      if (alertUserKey) {
+        try {
+          localStorage.setItem(`ti_dismissed_ann_${alertUserKey}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    API.get('/billing/announcements')
+      .then((res) => setAnnouncements(res.data?.announcements || []))
+      .catch(() => setAnnouncements([]));
+  }, [user]);
 
   const markAlertsRead = useCallback(
     (listToMark) => {
@@ -455,6 +486,21 @@ const Dashboard = () => {
         </nav>
 
         <div className={`p-4 border-t space-y-1 ${isDarkMode ? 'border-slate-900' : 'border-slate-100'}`}>
+          {user?.role !== 'superadmin' && !hasProAccess(user) && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setUpgradeOpen(true);
+              }}
+              className="flex items-center justify-between gap-2 w-full px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all text-xs font-bold uppercase tracking-wider mb-1"
+            >
+              <span className="flex items-center gap-2.5">
+                <Crown size={16} /> Upgrade to Pro
+              </span>
+              <ChevronRight size={14} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -818,6 +864,58 @@ const Dashboard = () => {
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          {/* PLATFORM-WIDE ANNOUNCEMENT BANNERS */}
+          {announcements.filter((a) => !dismissedAnnouncementIds.includes(a._id)).length > 0 && (
+            <div className="space-y-2.5 mb-5">
+              {announcements
+                .filter((a) => !dismissedAnnouncementIds.includes(a._id))
+                .map((ann) => {
+                  const tone =
+                    ann.type === 'warning'
+                      ? isDarkMode
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                      : ann.type === 'feature'
+                      ? isDarkMode
+                        ? 'bg-blue-600/10 border-blue-500/30 text-slate-100'
+                        : 'bg-blue-50 border-blue-200 text-slate-900'
+                      : isDarkMode
+                      ? 'bg-slate-900 border-slate-800 text-slate-200'
+                      : 'bg-white border-slate-200 text-slate-900 shadow-xs';
+                  return (
+                    <div
+                      key={ann._id}
+                      className={`px-4 py-3 rounded-2xl border flex items-start justify-between gap-3 text-xs animate-in fade-in duration-200 ${tone}`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <Megaphone
+                          size={15}
+                          className={`shrink-0 mt-0.5 ${
+                            ann.type === 'warning' ? 'text-amber-500' : 'text-blue-600'
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <span className="font-bold mr-2">{ann.title}:</span>
+                          <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>
+                            {ann.message}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => dismissAnnouncement(ann._id)}
+                        className="p-1 rounded-lg opacity-60 hover:opacity-100 shrink-0"
+                        title="Dismiss announcement"
+                        aria-label="Dismiss announcement"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+
           {activeTab === 'Overview' && (
             <section className="animate-in fade-in duration-500 space-y-6 sm:space-y-8">
               {/* PAGE HEADER */}
@@ -1041,6 +1139,7 @@ const Dashboard = () => {
             <ProFeatureGate
               user={user}
               isDarkMode={isDarkMode}
+              onUpgradeClick={() => setUpgradeOpen(true)}
               title="Monthly Expense Budgets & Overspend Insights"
               description="Plan next month's expense limits, see excess overspending at a glance, get live header & journal alerts, and export monthly or YTD variance sheets."
               highlights={[
@@ -1097,6 +1196,14 @@ const Dashboard = () => {
         onClose={() => setFeedbackOpen(false)}
         user={user}
         activeTab={activeTab}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* UPGRADE TO V2 PRO (BANK TRANSFER & PAYMENT PROOF) MODAL */}
+      <UpgradeProModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        user={user}
         isDarkMode={isDarkMode}
       />
     </div>

@@ -12,6 +12,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import reconciliationRoutes from './routes/reconciliationRoutes.js';
 import budgetRoutes from './routes/budgetRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
+import billingRoutes from './routes/billingRoutes.js';
 import pool from './db.js';
 import { globalLimiter } from './middleware/securityMiddleware.js';
 
@@ -61,8 +62,8 @@ app.use(cors({
   credentials: true,
 }));
 
-// Body parser
-app.use(express.json({ limit: '1mb' }));
+// Body parser (4mb supports optional <=2MB payment receipt image uploads)
+app.use(express.json({ limit: '4mb' }));
 
 // Global Rate Limiting
 app.use('/api', globalLimiter);
@@ -86,6 +87,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/reconciliation', reconciliationRoutes);
 app.use('/api/budgets', budgetRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/billing', billingRoutes);
 
 // Connect to MongoDB Atlas (Primary Database)
 if (process.env.MONGO_URI) {

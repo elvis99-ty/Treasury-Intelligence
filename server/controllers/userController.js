@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 import Account from '../models/Account.js';
 import pool from '../db.js';
+import { resolveEffectivePlan } from '../middleware/authMiddleware.js';
 
 export const getDashboardData = async (req, res) => {
   try {
@@ -52,7 +53,7 @@ export const getDashboardData = async (req, res) => {
     const expense = accounts.filter((a) => a.category === 'Expense' || String(a.accountCode).startsWith('5')).map(formatAcc);
 
     const resolvedRole = mongoUser?.role || 'user';
-    const resolvedPlan = resolvedRole === 'superadmin' ? 'pro' : (mongoUser?.plan || 'free');
+    const { plan: resolvedPlan, hasProAccess, isExpired: isPlanExpired } = resolveEffectivePlan(mongoUser);
 
     res.status(200).json({
       _id: userId,
@@ -60,7 +61,9 @@ export const getDashboardData = async (req, res) => {
       email: userEmail,
       role: resolvedRole,
       plan: resolvedPlan,
-      hasProAccess: resolvedRole === 'superadmin' || resolvedPlan === 'pro' || resolvedPlan === 'beta',
+      planExpiresAt: mongoUser?.planExpiresAt || null,
+      isPlanExpired,
+      hasProAccess,
       isOnboarded,
       nodeConfiguration: mongoUser?.nodeConfiguration || {
         reportingCurrency: 'NGN',
@@ -242,14 +245,15 @@ export const getUserSettings = async (req, res) => {
     }
 
     const resolvedRole = user.role || 'user';
-    const resolvedPlan = resolvedRole === 'superadmin' ? 'pro' : (user.plan || 'free');
+    const { plan: resolvedPlan, hasProAccess, isExpired: isPlanExpired } = resolveEffectivePlan(user);
 
     res.status(200).json({
       fullName: user.fullName,
       email: user.email,
       role: resolvedRole,
       plan: resolvedPlan,
-      hasProAccess: resolvedRole === 'superadmin' || resolvedPlan === 'pro' || resolvedPlan === 'beta',
+      hasProAccess,
+      isPlanExpired,
       planUpdatedAt: user.planUpdatedAt || null,
       planExpiresAt: user.planExpiresAt || null,
       isVerified: Boolean(user.isVerified),
