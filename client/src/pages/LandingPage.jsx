@@ -692,13 +692,13 @@ const LandingPage = () => {
             {[
               {
                 icon: ShieldCheck,
-                title: 'One-Way Password Encryption',
-                desc: 'Passwords are salted and hashed with bcrypt — never stored in readable form and invisible even to database admins.',
+                title: 'Bank-Grade Account Protection',
+                desc: 'Protected by strong encryption, 6-digit email verification, brute-force lockouts, and automatic session sign-out whenever passwords change.',
               },
               {
                 icon: Layers,
-                title: 'Strict Tenant Isolation',
-                desc: 'Every account, voucher, fiscal year, and bank reconciliation is strictly scoped to your authenticated user ID.',
+                title: 'Private Workspace Isolation',
+                desc: 'Every workspace is strictly isolated — your accounts, vouchers, fiscal periods, and financial statements are accessible only to you.',
               },
               {
                 icon: EyeOff,
