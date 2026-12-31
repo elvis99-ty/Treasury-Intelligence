@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import API from './api/axios';
 import Navbar from './components/Navbar';
@@ -7,15 +7,83 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import OnboardingWizard from './components/OnboardingWizard';
 import LoadingScreen from './components/LoadingScreen';
+import LaunchCountdownGate, { LAUNCH_TARGET_MS } from './components/LaunchCountdownGate';
+
+const PREVIEW_STORAGE_KEY = 'ti_launch_preview';
+const PREVIEW_PASSCODE = 'victech';
+
+const resolveInitialLaunchState = () => {
+  const params = new URLSearchParams(window.location.search);
+  const previewParam = params.get('preview');
+  const testParam = params.get('test');
+
+  // Founder 10-second live unlock simulation: ?preview=victech&test=10
+  if (previewParam === PREVIEW_PASSCODE && testParam && Number(testParam) > 0) {
+    return {
+      isLaunched: false,
+      isPreviewBypass: false,
+      testSeconds: Math.min(300, Math.max(3, Number(testParam))),
+    };
+  }
+
+  // Exit preview mode: ?preview=off
+  if (previewParam === 'off') {
+    sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
+    params.delete('preview');
+    const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+    return {
+      isLaunched: Date.now() >= LAUNCH_TARGET_MS,
+      isPreviewBypass: false,
+      testSeconds: null,
+    };
+  }
+
+  // Activate Super Admin preview bypass: ?preview=victech
+  if (previewParam === PREVIEW_PASSCODE) {
+    sessionStorage.setItem(PREVIEW_STORAGE_KEY, '1');
+    params.delete('preview');
+    const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+    return {
+      isLaunched: true,
+      isPreviewBypass: true,
+      testSeconds: null,
+    };
+  }
+
+  const alreadyLaunched = Date.now() >= LAUNCH_TARGET_MS;
+  const savedPreview = sessionStorage.getItem(PREVIEW_STORAGE_KEY) === '1';
+
+  return {
+    isLaunched: alreadyLaunched || savedPreview,
+    isPreviewBypass: !alreadyLaunched && savedPreview,
+    testSeconds: null,
+  };
+};
 
 function App() {
   const location = useLocation();
+  const [launchState, setLaunchState] = useState(resolveInitialLaunchState);
   const [isVerifying, setIsVerifying] = useState(true);
   const [authState, setAuthState] = useState({
     isAuthenticated: false,
     isOnboarded: false,
     user: null
   });
+
+  const handleLaunchUnlocked = useCallback(() => {
+    setLaunchState({ isLaunched: true, isPreviewBypass: false, testSeconds: null });
+  }, []);
+
+  const handleReturnToCountdown = useCallback(() => {
+    sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
+    setLaunchState({
+      isLaunched: Date.now() >= LAUNCH_TARGET_MS,
+      isPreviewBypass: false,
+      testSeconds: null,
+    });
+  }, []);
 
   useEffect(() => {
     const verifyNodeStatus = async () => {
@@ -74,6 +142,16 @@ function App() {
   const isTreasuryView = location.pathname.startsWith('/dashboard');
   const savedDashboardDark = localStorage.getItem('ti_theme') === 'dark';
 
+  // Official Launch Countdown Gate (auto-unlocks at 12:00 AM WAT, 1 Jan 2027)
+  if (!launchState.isLaunched) {
+    return (
+      <LaunchCountdownGate
+        onUnlocked={handleLaunchUnlocked}
+        testSeconds={launchState.testSeconds}
+      />
+    );
+  }
+
   // Initializing View
   if (isVerifying) {
     return (
@@ -130,6 +208,19 @@ function App() {
         {/* Catch All Redirect */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+
+      {/* Subtle Super Admin Preview indicator before midnight launch */}
+      {launchState.isPreviewBypass && Date.now() < LAUNCH_TARGET_MS && (
+        <button
+          type="button"
+          onClick={handleReturnToCountdown}
+          className="fixed bottom-4 right-4 z-[9990] inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900 text-white text-[11px] font-bold tracking-wide shadow-lg border border-slate-700 hover:bg-blue-600 transition-colors cursor-pointer"
+          title="Return to public launch countdown gate"
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>Admin Preview • View Countdown</span>
+        </button>
+      )}
     </div>
   );
 }
