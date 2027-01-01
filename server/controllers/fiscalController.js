@@ -118,20 +118,23 @@ export const updateFiscalPeriod = async (req, res) => {
       return res.status(404).json({ message: `Period ${periodNumber} not found in FY ${year}.` });
     }
 
-    // Strict Audit Rule: Permanently Closed periods cannot be reopened or altered
-    if (period.status === 'Closed') {
-      return res.status(400).json({
-        message: `Audit Rule: Period ${period.periodNumber} (${period.monthName} ${year}) is permanently closed and cannot be reopened.`,
-      });
-    }
-
     if (status !== undefined) {
       if (!['Open', 'On Hold', 'Closed'].includes(status)) {
         return res.status(400).json({ message: 'Invalid period status. Allowed: Open, On Hold, Closed.' });
       }
 
-      // Guard: Cannot permanently Close a period while unposted Drafts exist inside it
+      // Guard: Cannot Close a future period that has not started yet (use 'On Hold' for future months)
       if (status === 'Closed') {
+        const now = new Date();
+        const currentYear = now.getUTCFullYear();
+        const currentMonth = now.getUTCMonth() + 1;
+        if (year > currentYear || (year === currentYear && period.periodNumber > currentMonth)) {
+          return res.status(400).json({
+            message: `Cannot close Period ${period.periodNumber} (${period.monthName} ${year}) because that month has not started yet. Use "On Hold" to pause future periods.`,
+          });
+        }
+
+        // Guard: Cannot Close a period while unposted Drafts exist inside it
         const draftCount = await JournalEntry.countDocuments({
           user: userId,
           status: 'Draft',
@@ -139,7 +142,7 @@ export const updateFiscalPeriod = async (req, res) => {
         });
         if (draftCount > 0) {
           return res.status(400).json({
-            message: `Cannot permanently close Period ${period.periodNumber} (${period.monthName} ${year}): ${draftCount} unposted Draft voucher(s) remain in this period. Post or delete them first.`,
+            message: `Cannot close Period ${period.periodNumber} (${period.monthName} ${year}): ${draftCount} unposted Draft voucher(s) remain in this period. Post or delete them first.`,
           });
         }
         period.closedAt = new Date();
@@ -148,7 +151,9 @@ export const updateFiscalPeriod = async (req, res) => {
       } else if (status === 'On Hold') {
         period.modules = { journal: false, cashBank: false, customers: false, vendors: false };
       } else if (status === 'Open' && period.status !== 'Open') {
-        // Reopening from On Hold restores module switches by default
+        // Reopening from On Hold or Closed restores module switches cleanly
+        period.closedAt = null;
+        period.closedBy = '';
         period.modules = { journal: true, cashBank: true, customers: true, vendors: true };
       }
 

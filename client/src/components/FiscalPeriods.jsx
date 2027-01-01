@@ -162,14 +162,28 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
   };
 
   const handleUpdatePeriodStatus = (period, newStatus) => {
-    if (!activeFY) return;
+    if (!activeFY || activeFY.isYearClosed) return;
     if (newStatus === 'Closed') {
       setDialog({
-        title: `Permanently Close Period ${period.periodNumber}`,
-        message: `Seal Period ${period.periodNumber} (${period.monthName} ${activeFY.year}) permanently?`,
-        note: 'Per accounting audit rules, a Permanently Closed period CANNOT be reopened. Use "Hold" instead if you only want a temporary pause.',
-        confirmText: 'Close Period Permanently',
-        variant: 'danger',
+        title: `Close Period ${period.periodNumber}`,
+        message: `Close Period ${period.periodNumber} (${period.monthName} ${activeFY.year}) to postings?`,
+        note: 'Closing locks all modules for this month to protect your reports. You can still reopen it later unless the Fiscal Year has been permanently Year-End Closed.',
+        confirmText: 'Close Period',
+        variant: 'warning',
+        onConfirm: () => {
+          setDialog(null);
+          performPeriodStatusUpdate(period, newStatus);
+        },
+      });
+      return;
+    }
+    if (period.status === 'Closed' && newStatus === 'Open') {
+      setDialog({
+        title: `Reopen Closed Period ${period.periodNumber}`,
+        message: `Reopen Period ${period.periodNumber} (${period.monthName} ${activeFY.year}) for postings?`,
+        note: 'New entries or adjustments posted into a reopened month will update historical reports for that period.',
+        confirmText: 'Reopen Period',
+        variant: 'warning',
         onConfirm: () => {
           setDialog(null);
           performPeriodStatusUpdate(period, newStatus);
@@ -348,6 +362,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
       <LoadingScreen
         message="Loading Fiscal Periods..."
         submessage="Synchronizing calendar fiscal years, period locks, and ledger boundaries..."
+        isDarkMode={isDarkMode}
       />
     );
   }
@@ -355,7 +370,11 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {actionLoading && (
-        <LoadingScreen message={actionLoading.message} submessage={actionLoading.submessage} />
+        <LoadingScreen
+          message={actionLoading.message}
+          submessage={actionLoading.submessage}
+          isDarkMode={isDarkMode}
+        />
       )}
       <ConfirmDialog
         open={Boolean(dialog)}
@@ -498,9 +517,9 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
         </div>
 
         <div className={`p-4 rounded-2xl border ${ui.card}`}>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Permanently Closed</p>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Closed Periods</p>
           <p className={`text-2xl font-bold font-mono mt-1`}>{closedCount}</p>
-          <p className={`text-[10px] mt-1 ${ui.subText}`}>Sealed for audit integrity</p>
+          <p className={`text-[10px] mt-1 ${ui.subText}`}>Locked (reopenable until Year-End)</p>
         </div>
       </div>
 
@@ -514,7 +533,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                 {activeFY?.label} Operating Periods (P1 January – P12 December)
               </h2>
               <p className={`text-[11px] ${ui.subText}`}>
-                Click any period to manage its module posting switches on the right.
+                Click any period to manage its module posting switches on the right. Use Hold to pause future months.
               </p>
             </div>
           </div>
@@ -523,12 +542,12 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${ui.th}`}>
-                  <th className="px-4 py-3">Period</th>
-                  <th className="px-4 py-3">Month</th>
-                  <th className="px-4 py-3 font-mono">Date Range</th>
-                  <th className="px-4 py-3 text-center">Vouchers</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Quick Control</th>
+                  <th className="px-3 py-3">Period</th>
+                  <th className="px-3 py-3">Month</th>
+                  <th className="px-3 py-3 font-mono">Date Range</th>
+                  <th className="px-3 py-3 text-center">Vouchers</th>
+                  <th className="px-3 py-3 text-center">Status</th>
+                  <th className="px-3 py-3 text-right">Control</th>
                 </tr>
               </thead>
               <tbody>
@@ -537,6 +556,20 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                   const isCurrentCalendar =
                     activeFY?.year === currentPeriodMeta.currentYear &&
                     p.periodNumber === currentPeriodMeta.currentPeriod;
+                  const isFuturePeriod =
+                    activeFY &&
+                    (activeFY.year > currentPeriodMeta.currentYear ||
+                      (activeFY.year === currentPeriodMeta.currentYear &&
+                        p.periodNumber > currentPeriodMeta.currentPeriod));
+                  const shortRange = `${new Date(p.startDate).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: '2-digit',
+                    timeZone: 'UTC',
+                  })} – ${new Date(p.endDate).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: '2-digit',
+                    timeZone: 'UTC',
+                  })}`;
 
                   return (
                     <tr
@@ -546,10 +579,10 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                         isSelected ? ui.rowSelected : ui.hover
                       }`}
                     >
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-400 whitespace-nowrap">
+                      <td className="px-3 py-3 font-mono font-semibold text-slate-400 whitespace-nowrap">
                         P{p.periodNumber}
                       </td>
-                      <td className="px-4 py-3 font-bold whitespace-nowrap">
+                      <td className="px-3 py-3 font-bold whitespace-nowrap">
                         <span>{p.monthName}</span>
                         {isCurrentCalendar && (
                           <span className="ml-2 px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-blue-600 text-white">
@@ -557,11 +590,10 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                           </span>
                         )}
                       </td>
-                      <td className={`px-4 py-3 font-mono text-[11px] whitespace-nowrap ${ui.subText}`}>
-                        {new Date(p.startDate).toISOString().slice(0, 10)} →{' '}
-                        {new Date(p.endDate).toISOString().slice(0, 10)}
+                      <td className={`px-3 py-3 font-mono text-[11px] whitespace-nowrap ${ui.subText}`}>
+                        {shortRange}
                       </td>
-                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <td className="px-3 py-3 text-center whitespace-nowrap">
                         <span className="font-mono font-bold">{p.postedCount || 0}</span>
                         {(p.draftCount || 0) > 0 && (
                           <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-500/10 text-amber-500">
@@ -569,7 +601,7 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <td className="px-3 py-3 text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                             STATUS_STYLE[p.status] || ''
@@ -586,17 +618,24 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                         </span>
                       </td>
                       <td
-                        className="px-4 py-3 text-right whitespace-nowrap"
+                        className="px-3 py-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {p.status === 'Closed' ? (
+                        {activeFY?.isYearClosed ? (
                           <span className={`text-[10px] font-mono ${ui.subText}`}>Sealed</span>
+                        ) : p.status === 'Closed' ? (
+                          <button
+                            onClick={() => handleUpdatePeriodStatus(p, 'Open')}
+                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-500 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all"
+                          >
+                            Reopen
+                          </button>
                         ) : (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
                             {p.status !== 'Open' && (
                               <button
                                 onClick={() => handleUpdatePeriodStatus(p, 'Open')}
-                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all"
+                                className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-500 border border-slate-500/20 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all"
                               >
                                 Reopen
                               </button>
@@ -604,18 +643,20 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                             {p.status === 'Open' && (
                               <button
                                 onClick={() => handleUpdatePeriodStatus(p, 'On Hold')}
-                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-slate-700 hover:text-white transition-all"
+                                className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-500 border border-slate-500/20 hover:bg-slate-700 hover:text-white transition-all"
                               >
                                 Hold
                               </button>
                             )}
-                            <button
-                              onClick={() => handleUpdatePeriodStatus(p, 'Closed')}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-400 border border-slate-500/20 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all"
-                              title="Permanently seal this period"
-                            >
-                              Close
-                            </button>
+                            {!isFuturePeriod && (
+                              <button
+                                onClick={() => handleUpdatePeriodStatus(p, 'Closed')}
+                                className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-500/10 text-slate-500 border border-slate-500/20 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all"
+                                title="Close this period to postings"
+                              >
+                                Close
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -663,10 +704,23 @@ const FiscalPeriods = ({ isDarkMode = true, balancesHidden = false }) => {
                 </div>
 
                 {selectedPeriod.status !== 'Open' && (
-                  <div className={`p-3 rounded-xl border text-[11px] ${ui.cardSoft} ${ui.subText}`}>
-                    {selectedPeriod.status === 'Closed'
-                      ? 'This period is permanently closed. All modules are sealed.'
-                      : 'This period is On Hold. Reopen the period to enable module posting switches.'}
+                  <div className={`p-3 rounded-xl border text-[11px] space-y-2.5 ${ui.cardSoft} ${ui.subText}`}>
+                    <p>
+                      {activeFY?.isYearClosed
+                        ? 'This fiscal year is permanently closed. All modules are sealed.'
+                        : selectedPeriod.status === 'Closed'
+                        ? 'This period is closed to postings. Reopen the period if you need to record an adjustment.'
+                        : 'This period is On Hold. Reopen the period to enable module posting switches.'}
+                    </p>
+                    {!activeFY?.isYearClosed && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdatePeriodStatus(selectedPeriod, 'Open')}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors"
+                      >
+                        Reopen {selectedPeriod.monthName}
+                      </button>
+                    )}
                   </div>
                 )}
 
